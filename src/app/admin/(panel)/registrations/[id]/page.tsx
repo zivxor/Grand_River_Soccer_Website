@@ -12,9 +12,11 @@ import {
   addOfflinePayment,
   addRegistrationToTeam,
   createTeamFromRegistration,
+  sendPayLink,
   setRegistrationStatus,
   voidPayment,
 } from "../actions";
+import { emailEnabled } from "@/lib/email";
 
 export const metadata = { title: "Registration" };
 
@@ -30,7 +32,16 @@ const DONE: Record<string, string> = {
   status: "Status saved.",
   placed: "Done. They're on the team and the registration is confirmed.",
   payment: "Payment recorded.",
+  "off-waitlist": "Status saved. The team's pay link is being emailed to them.",
   voided: "Payment voided.",
+};
+
+const EMAIL_RESULT: Record<string, { kind: "success" | "error"; text: string }> = {
+  sent: { kind: "success", text: "Pay link emailed." },
+  failed: { kind: "error", text: "The email couldn't be sent. Check the SMTP settings and the server log." },
+  "email-off": { kind: "error", text: "Email isn't set up yet (SMTP settings in .env.local)." },
+  "stripe-off": { kind: "error", text: "Stripe isn't set up yet, so there's nothing to pay online." },
+  "not-needed": { kind: "error", text: "This registration can't pay right now (paid, cancelled or waitlisted)." },
 };
 
 const PAYMENT_STYLE: Record<string, string> = {
@@ -45,10 +56,11 @@ export default async function RegistrationPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ done?: string; error?: string }>;
+  searchParams: Promise<{ done?: string; error?: string; email?: string }>;
 }) {
   await requireAdmin();
-  const [{ id }, { done, error }] = await Promise.all([params, searchParams]);
+  const [{ id }, { done, error, email }] = await Promise.all([params, searchParams]);
+  const emailResult = email ? EMAIL_RESULT[email] : undefined;
   const reg = await getRegistration(Number(id));
   if (!reg) notFound();
   const [teams, payments] = await Promise.all([
@@ -69,6 +81,7 @@ export default async function RegistrationPage({
 
       {done && DONE[done] && <Notice kind="success">{DONE[done]}</Notice>}
       {error && <Notice kind="error">{ERRORS[error] ?? "Something went wrong."}</Notice>}
+      {emailResult && <Notice kind={emailResult.kind}>{emailResult.text}</Notice>}
 
       <div className="card mb-6">
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-[max-content_1fr]">
@@ -114,6 +127,16 @@ export default async function RegistrationPage({
               {!stripeEnabled() && (
                 <p className="mt-1 text-sm text-amber-700">Stripe isn&apos;t set up yet, so this page can&apos;t take payments.</p>
               )}
+              <form action={sendPayLink.bind(null, reg.id)} className="mt-3 flex flex-wrap items-center gap-3">
+                <button type="submit" className="btn" disabled={!emailEnabled() || !stripeEnabled()}>
+                  {reg.pay_link_sent_at ? "Email pay link again" : "Email pay link"}
+                </button>
+                <span className="text-sm text-gray-500">
+                  {reg.pay_link_sent_at
+                    ? `Last emailed to ${reg.contact_email} on ${fmtDate(reg.pay_link_sent_at)} ${fmtTime(reg.pay_link_sent_at)}.`
+                    : `Not emailed yet.${emailEnabled() ? "" : " Email isn't set up (SMTP settings)."}`}
+                </span>
+              </form>
             </div>
           )}
 

@@ -65,7 +65,9 @@ export type Page = {
   slug: string;
   title: string;
   body: string;
-  category: "about" | "policy" | "rules" | "general";
+  category: "about" | "policy" | "rules" | "general" | "division";
+  division_id: number | null;
+  image_url: string | null;
   updated_at: Date;
 };
 

@@ -1,6 +1,8 @@
 import type Stripe from "stripe";
 import type { RowDataPacket } from "mysql2";
 import { execute, query, transaction } from "./db";
+import { emailEnabled, payLinkEmail, sendEmail } from "./email";
+import { siteUrl, stripeEnabled } from "./stripe";
 
 // Team fees, paid online through Stripe Checkout.
 // A registration counts as paid when it has a payment with status 'paid'.
@@ -9,6 +11,7 @@ import { execute, query, transaction } from "./db";
 
 export type PayInfo = {
   registration_id: number;
+  pay_token: string | null;
   type: "team" | "individual";
   team_name: string | null;
   contact_name: string;
@@ -21,22 +24,51 @@ export type PayInfo = {
   paid_at: Date | null;
 };
 
-export async function getPayInfo(token: string) {
-  if (!/^[A-Za-z0-9_-]{32}$/.test(token)) return null;
-  const rows = await query<PayInfo>(
-    `SELECT r.id AS registration_id, r.type, r.team_name, r.contact_name, r.contact_email, r.status,
+const PAY_INFO_SELECT = `
+    SELECT r.id AS registration_id, r.pay_token, r.type, r.team_name, r.contact_name, r.contact_email, r.status,
             l.name AS league_name, s.name AS season_name, ls.fee_cents,
             p.amount_cents AS paid_cents, p.paid_at
      FROM registrations r
      JOIN league_seasons ls ON ls.id = r.league_season_id
      JOIN leagues l ON l.id = ls.league_id
      JOIN seasons s ON s.id = ls.season_id
-     LEFT JOIN payments p ON p.registration_id = r.id AND p.status = 'paid'
-     WHERE r.pay_token = ?
-     LIMIT 1`,
-    [token],
-  );
+     LEFT JOIN payments p ON p.registration_id = r.id AND p.status = 'paid'`;
+
+export async function getPayInfo(token: string) {
+  if (!/^[A-Za-z0-9_-]{32}$/.test(token)) return null;
+  const rows = await query<PayInfo>(`${PAY_INFO_SELECT} WHERE r.pay_token = ? LIMIT 1`, [token]);
   return rows[0] ?? null;
+}
+
+export type PayLinkEmailResult = "sent" | "failed" | "email-off" | "stripe-off" | "not-needed";
+
+/**
+ * Email a team its pay link. Skipped for registrations that can't pay right now
+ * (individual, already paid, cancelled, waitlisted) and when Stripe or email
+ * isn't set up. Records when it was sent.
+ */
+export async function emailPayLink(registrationId: number): Promise<PayLinkEmailResult> {
+  const [info] = await query<PayInfo>(`${PAY_INFO_SELECT} WHERE r.id = ? LIMIT 1`, [registrationId]);
+  if (!info?.pay_token) return "not-needed";
+  const reason = cantPayReason(info);
+  if (reason && reason !== "no-fee") return "not-needed";
+  if (!stripeEnabled()) return "stripe-off";
+  if (!emailEnabled()) return "email-off";
+
+  const sent = await sendEmail(
+    payLinkEmail({
+      to: info.contact_email,
+      contactName: info.contact_name,
+      teamName: info.team_name ?? "your team",
+      leagueName: info.league_name,
+      seasonName: info.season_name,
+      feeCents: info.fee_cents,
+      link: `${await siteUrl()}/pay/${info.pay_token}`,
+    }),
+  );
+  if (!sent) return "failed";
+  await execute("UPDATE registrations SET pay_link_sent_at = NOW() WHERE id = ?", [registrationId]);
+  return "sent";
 }
 
 /** Why this registration can't be paid right now, or null if it can. */

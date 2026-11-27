@@ -3,6 +3,7 @@ import Notice from "@/components/Notice";
 import PageHeader from "@/components/PageHeader";
 import { fmtDate, fmtFee } from "@/lib/format";
 import { cantPayReason, getPayInfo, recordCheckoutResult } from "@/lib/payments";
+import { emailEnabled } from "@/lib/email";
 import { siteUrl, stripe, stripeEnabled } from "@/lib/stripe";
 import { startCheckout } from "./actions";
 
@@ -45,7 +46,7 @@ export default async function PayPage({
         {isNew && (
           <Notice kind="success">
             You&apos;re registered! You can pay the team fee now or later. To pay later, come back to this
-            page: bookmark it or save the link below.
+            page{emailEnabled() && stripeEnabled() ? `: we've emailed the link to ${info.contact_email}` : ": bookmark it or save the link below"}.
           </Notice>
         )}
         {cancelled && !info.paid_cents && <Notice kind="error">Payment cancelled. Nothing was charged.</Notice>}

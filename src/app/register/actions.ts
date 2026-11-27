@@ -1,7 +1,9 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
+import { emailPayLink } from "@/lib/payments";
 import { execute, query } from "@/lib/db";
 
 export async function registerForLeague(formData: FormData) {
@@ -31,12 +33,15 @@ export async function registerForLeague(formData: FormData) {
   // Teams get a private pay link for the team fee; individuals don't pay online
   const payToken = type === "team" ? randomBytes(24).toString("base64url") : null;
 
-  await execute(
+  const res = await execute(
     `INSERT INTO registrations
        (league_season_id, type, team_name, contact_name, contact_email, contact_phone, notes, waiver_accepted_at, pay_token)
      VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?)`,
     [leagueSeasonId, type, type === "team" ? teamName : null, name, email, phone || null, notes || null, payToken],
   );
+
+  // Email the pay link after the response is sent, so a slow mail server doesn't hold up the page
+  if (payToken) after(() => emailPayLink(res.insertId));
 
   redirect(payToken ? `/pay/${payToken}?new=1` : "/register?submitted=1");
 }

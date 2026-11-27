@@ -159,17 +159,24 @@ export type AdminPage = {
   slug: string;
   title: string;
   body: string;
-  category: "about" | "policy" | "rules" | "general";
+  category: "about" | "policy" | "rules" | "general" | "division";
+  division_id: number | null;
+  division_slug: string | null;
+  image_url: string | null;
   sort_order: number;
   updated_at: Date;
 };
 
+const PAGE_SELECT = "SELECT p.*, d.slug AS division_slug FROM pages p LEFT JOIN divisions d ON d.id = p.division_id";
+
 export function getAllPages() {
-  return query<AdminPage>("SELECT * FROM pages ORDER BY FIELD(category,'about','rules','policy','general'), sort_order, title");
+  return query<AdminPage>(
+    `${PAGE_SELECT} ORDER BY FIELD(p.category,'about','division','rules','policy','general'), p.sort_order, p.title`,
+  );
 }
 
 export async function getPageById(id: number) {
-  const rows = await query<AdminPage>("SELECT * FROM pages WHERE id = ?", [id]);
+  const rows = await query<AdminPage>(`${PAGE_SELECT} WHERE p.id = ?`, [id]);
   return rows[0] ?? null;
 }
 
@@ -345,6 +352,7 @@ export type AdminRegistration = {
   placed_team_id: number | null;
   placed_team_name: string | null;
   pay_token: string | null;
+  pay_link_sent_at: Date | null;
   fee_cents: number | null;
   paid_cents: number | null; // amount of the paid Stripe payment, if any
 };

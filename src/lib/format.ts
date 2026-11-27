@@ -65,7 +65,8 @@ export function fromDateTimeInput(s: string) {
 }
 
 /** Public URL a `pages` row is shown at, if any. */
-export function pageUrl(p: { slug: string; category: string }) {
+export function pageUrl(p: { slug: string; category: string; division_slug?: string | null }) {
+  if (p.category === "division") return p.division_slug ? `/divisions/${p.division_slug}/info/${p.slug}` : null;
   if (p.slug === "mission-values") return "/about";
   if (p.slug === "contact") return "/about/contact";
   if (p.category === "rules" && p.slug.startsWith("rules-")) return `/divisions/${p.slug.slice(6)}/rules`;

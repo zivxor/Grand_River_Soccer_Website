@@ -6,6 +6,8 @@ import { execute, isDuplicate, query } from "@/lib/db";
 import { isSlug, optId, optText, slugify, text } from "@/lib/form";
 
 const FORMATS = new Set(["5v5", "7v7", "11v11"]);
+// /divisions/<division>/rules and /info/... are fixed pages, so leagues can't use those names
+const RESERVED = new Set(["rules", "info"]);
 const DAYS = new Set(["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]);
 
 function readLeague(fd: FormData) {
@@ -18,6 +20,7 @@ function readLeague(fd: FormData) {
   if (!divisionId) return { error: "division" } as const;
   if (!name) return { error: "name" } as const;
   if (!isSlug(slug)) return { error: "slug" } as const;
+  if (RESERVED.has(slug)) return { error: "reserved" } as const;
   if (!FORMATS.has(format) || (day && !DAYS.has(day))) return { error: "format" } as const;
   return { divisionId, name, slug, format, day, tier } as const;
 }

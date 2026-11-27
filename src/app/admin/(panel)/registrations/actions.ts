@@ -1,11 +1,12 @@
 "use server";
 
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { execute, isDuplicate, transaction } from "@/lib/db";
 import { dollarsToCents, optId, optText, text } from "@/lib/form";
-import { recordOfflinePayment, voidOfflinePayment } from "@/lib/payments";
+import { emailPayLink, recordOfflinePayment, voidOfflinePayment } from "@/lib/payments";
 
 const STATUSES = new Set(["pending", "paid", "confirmed", "waitlist", "cancelled"]);
 
@@ -13,6 +14,16 @@ export async function setRegistrationStatus(registrationId: number, formData: Fo
   await requireAdmin();
   const status = text(formData, "status");
   if (!STATUSES.has(status)) redirect(`/admin/registrations/${registrationId}?error=status`);
+
+  // A team coming off the waitlist gets its pay link emailed automatically
+  const res = await execute(
+    "UPDATE registrations SET status = ? WHERE id = ? AND status = 'waitlist' AND ? IN ('pending', 'confirmed')",
+    [status, registrationId, status],
+  );
+  if (res.affectedRows) {
+    after(() => emailPayLink(registrationId));
+    redirect(`/admin/registrations/${registrationId}?done=off-waitlist`);
+  }
   await execute("UPDATE registrations SET status = ? WHERE id = ?", [status, registrationId]);
   redirect(`/admin/registrations/${registrationId}?done=status`);
 }
@@ -106,6 +117,13 @@ export async function addRegistrationToTeam(registrationId: number, formData: Fo
     return "ok";
   });
   redirect(result === "ok" ? `${back}?done=placed` : `${back}?error=${result}`);
+}
+
+/** Staff clicked "Email pay link". */
+export async function sendPayLink(registrationId: number) {
+  await requireAdmin();
+  const result = await emailPayLink(registrationId);
+  redirect(`/admin/registrations/${registrationId}?email=${result}`);
 }
 
 /** Record a team fee paid outside Stripe (e-Transfer, cash, cheque). */

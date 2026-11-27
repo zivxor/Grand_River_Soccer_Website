@@ -4,6 +4,7 @@ import Notice from "@/components/Notice";
 import Prose from "@/components/Prose";
 import PageForm, { PAGE_ERRORS } from "@/components/admin/PageForm";
 import { requireAdmin } from "@/lib/auth";
+import { getDivisions } from "@/lib/queries";
 import { getPageById } from "@/lib/admin-queries";
 import { isLockedSlug, pageUrl } from "@/lib/format";
 import { updatePage } from "../actions";
@@ -19,7 +20,7 @@ export default async function EditPage({
 }) {
   await requireAdmin();
   const [{ id }, { done, error }] = await Promise.all([params, searchParams]);
-  const page = await getPageById(Number(id));
+  const [page, divisions] = await Promise.all([getPageById(Number(id)), getDivisions()]);
   if (!page) notFound();
   const url = pageUrl(page);
 
@@ -35,7 +36,7 @@ export default async function EditPage({
       {done === "created" && <Notice kind="success">Page created.</Notice>}
       {error && <Notice kind="error">{PAGE_ERRORS[error] ?? "Something went wrong."}</Notice>}
 
-      <PageForm action={updatePage.bind(null, page.id)} page={page} locked={isLockedSlug(page.slug)} submitLabel="Save changes" />
+      <PageForm divisions={divisions} action={updatePage.bind(null, page.id)} page={page} locked={isLockedSlug(page.slug)} submitLabel="Save changes" />
 
       <h2 className="mt-10 mb-3 font-display text-xl uppercase text-brand-dark">How it looks now</h2>
       <div className="card">

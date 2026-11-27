@@ -245,6 +245,7 @@ CREATE TABLE registrations (
   -- Secret part of the team's pay link (/pay/<token>). Only team registrations
   -- pay online, so individuals have NULL.
   pay_token          CHAR(32) NULL UNIQUE,
+  pay_link_sent_at   TIMESTAMP NULL,                  -- last time the pay link was emailed
   created_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_registrations_status (status, created_at),
   FOREIGN KEY (league_season_id) REFERENCES league_seasons(id)
@@ -316,14 +317,20 @@ CREATE TABLE staff (
 
 -- Editable text pages: mission, rules, policies, FAQ...
 -- Body format: blank line between paragraphs, "## " for headings, "- " for list items.
+-- category 'division' pages belong to one division: they appear in its menu and
+-- live at /divisions/<division>/info/<slug> (e.g. the women's OSL team page).
 CREATE TABLE pages (
-  id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  slug       VARCHAR(100) NOT NULL UNIQUE,
-  title      VARCHAR(150) NOT NULL,
-  body       MEDIUMTEXT NOT NULL,
-  category   ENUM('about','policy','rules','general') NOT NULL DEFAULT 'general',
-  sort_order INT NOT NULL DEFAULT 0,
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  slug        VARCHAR(100) NOT NULL UNIQUE,
+  title       VARCHAR(150) NOT NULL,
+  body        MEDIUMTEXT NOT NULL,
+  category    ENUM('about','policy','rules','general','division') NOT NULL DEFAULT 'general',
+  division_id INT UNSIGNED NULL,
+  image_url   VARCHAR(500) NULL,                    -- optional photo shown above the text
+  sort_order  INT NOT NULL DEFAULT 0,
+  updated_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CHECK ((category = 'division') = (division_id IS NOT NULL)),
+  FOREIGN KEY (division_id) REFERENCES divisions(id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE contact_messages (

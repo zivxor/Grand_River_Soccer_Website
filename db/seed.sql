@@ -74,3 +74,8 @@ INSERT INTO pages (slug, title, category, sort_order, body) VALUES
   ('faq', 'F.A.Q', 'policy', 5, 'Placeholder: common questions and answers.'),
   ('waiver', 'Player Waiver', 'general', 1,
    'Placeholder: paste the full waiver text here. Players accept it as part of registration.');
+
+-- Women's division menu: the OSL competitive team (from grandriversoccer.com/competitive-womens-soccer)
+INSERT INTO pages (slug, title, category, division_id, image_url, sort_order, body) VALUES
+  ('competitive-womens-soccer', 'OSL Competitive Team', 'division', 1, '/images/osl-competitive-team.jpg', 1,
+   '## Competitive Women''s Soccer\n\nFor more information, email kitchenertfcwsoc@gmail.com');

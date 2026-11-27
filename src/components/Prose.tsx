@@ -1,3 +1,27 @@
+import type { ReactNode } from "react";
+
+// Emails and web addresses in page text become links. Still plain text: nothing
+// from the database is ever treated as HTML.
+const LINKABLE = /([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})|(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g;
+
+function linkify(text: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(LINKABLE)) {
+    const i = m.index ?? 0;
+    if (i > last) out.push(text.slice(last, i));
+    const [whole, email] = m;
+    out.push(
+      <a key={i} href={email ? `mailto:${email}` : whole} className="text-brand underline hover:text-brand-dark">
+        {whole}
+      </a>,
+    );
+    last = i + whole.length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
 /**
  * Renders page text stored in the `pages` table.
  * Format: blank line between paragraphs, "## " starts a heading, "- " starts a list item.
@@ -21,14 +45,14 @@ export default function Prose({ body }: { body: string }) {
           return (
             <ul key={i} className="list-disc space-y-1 pl-6">
               {lines.map((l, j) => (
-                <li key={j}>{l.trim().slice(2)}</li>
+                <li key={j}>{linkify(l.trim().slice(2))}</li>
               ))}
             </ul>
           );
         }
         return (
           <p key={i} className="whitespace-pre-line">
-            {block}
+            {linkify(block)}
           </p>
         );
       })}

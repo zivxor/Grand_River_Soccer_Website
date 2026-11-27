@@ -9,6 +9,7 @@ const SECTION: Record<string, string> = {
   about: "About",
   rules: "Division rules",
   policy: "Policies",
+  division: "Division menu",
   general: "General",
 };
 

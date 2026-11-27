@@ -50,5 +50,6 @@ export const LEAGUE_ERRORS: Record<string, string> = {
   slug: "The web address can only use lowercase letters, numbers and dashes.",
   format: "Choose a format and night.",
   taken: "That division already has a league with this name or web address.",
+  reserved: "That web address is used by another page. Pick a different one.",
   "has-seasons": "This league has run in a season, so it can't be deleted. Retire it instead.",
 };

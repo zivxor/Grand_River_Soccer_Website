@@ -1,14 +1,16 @@
+import Image from "next/image";
 import Link from "next/link";
-import { getDivisions, getLeagues, getPagesByCategory } from "@/lib/queries";
+import { getDivisionPages, getDivisions, getLeagues, getPagesByCategory } from "@/lib/queries";
 
 type NavLink = { label: string; href: string };
 type NavItem = NavLink & { children?: NavLink[] };
 
 export default async function Header() {
-  const [divisions, leagues, policies] = await Promise.all([
+  const [divisions, leagues, policies, divisionPages] = await Promise.all([
     getDivisions(),
     getLeagues(),
     getPagesByCategory("policy"),
+    getDivisionPages(),
   ]);
 
   // The menu is built from the database: add a league or policy page and it shows up here.
@@ -30,6 +32,9 @@ export default async function Header() {
         ...leagues
           .filter((l) => l.division_id === d.id)
           .map((l) => ({ label: l.name, href: `/divisions/${d.slug}/${l.slug}` })),
+        ...divisionPages
+          .filter((p) => p.division_id === d.id)
+          .map((p) => ({ label: p.title, href: `/divisions/${d.slug}/info/${p.slug}` })),
         { label: "Rules", href: `/divisions/${d.slug}/rules` },
         { label: "Submit Your Score", href: "/submit-score" },
       ],
@@ -47,13 +52,22 @@ export default async function Header() {
     <header>
       <div className="bg-brand-dark text-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4">
-          {/* Drop the club crest into /public/logo.png and add an <Image> here */}
-          <Link href="/" className="leading-tight">
-            <span className="block font-display text-2xl uppercase tracking-wide sm:text-3xl">
-              Grand River Soccer Club
-            </span>
-            <span className="block text-xs uppercase tracking-widest text-white/70 sm:text-sm">
-              Get in the game at a field near you
+          <Link href="/" className="flex items-center gap-3 leading-tight sm:gap-4">
+            <Image
+              src="/logo.png"
+              alt="Grand River Soccer Club crest"
+              width={432}
+              height={366}
+              priority
+              className="h-14 w-auto shrink-0 sm:h-16"
+            />
+            <span>
+              <span className="block font-display text-2xl uppercase tracking-wide sm:text-3xl">
+                Grand River Soccer Club
+              </span>
+              <span className="block text-xs uppercase tracking-widest text-white/70 sm:text-sm">
+                Get in the game at a field near you
+              </span>
             </span>
           </Link>
           <Link href="/register" className="btn-accent hidden sm:inline-block">

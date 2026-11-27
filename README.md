@@ -27,6 +27,7 @@ npm run dev                     # open http://localhost:3000
 | `/about/contact` | Contact Us + form | pages (`contact`), saves to contact_messages |
 | `/divisions/[division]` | Women's / Men's / Co-Ed overview | divisions, leagues |
 | `/divisions/[division]/rules` | Division rules | pages (`rules-<division>`) |
+| `/divisions/[division]/info/[slug]` | Extra pages in a division's menu, e.g. Women's → OSL Competitive Team | pages (category `division`) |
 | `/divisions/[division]/[league]` | Standings, schedule, results | standings view, games |
 | `/submit-score` | Captains submit results | games, saves to score_submissions |
 | `/register` | League registration + waiver | leagues, saves to registrations |
@@ -88,9 +89,10 @@ standings update.
 
 ## Team fee payments (Stripe)
 
-1. A team registers → it gets a private pay link (`/pay/<token>`) and lands on it straight away.
-   It can pay then, or bookmark the link and pay later. Staff can also copy the link from
-   the registration in the admin area and email it.
+1. A team registers → it gets a private pay link (`/pay/<token>`), lands on it straight away,
+   and the link is emailed to the contact. It can pay then or later from the email.
+   The link is also emailed when staff move a team off the waitlist, and staff can resend it
+   from the registration's admin page (**Email pay link**).
 2. **Pay now** opens Stripe Checkout for the league's fee for that season (in CAD).
 3. Stripe tells the site the payment went through (the webhook at `/api/stripe/webhook`,
    and again when the payer comes back), the payment is recorded in `payments`, and the
@@ -113,7 +115,16 @@ has paid. Refund Stripe payments in the Stripe dashboard; the webhook marks them
    secret to use. Pay with card `4242 4242 4242 4242`, any future date, any CVC.
 5. To go live, swap in the live secret key and a live-mode webhook.
 
-Without `STRIPE_SECRET_KEY`, pay links still work but only show the fee.
+Without `STRIPE_SECRET_KEY`, pay links still work but only show the fee, and no pay-link
+emails are sent.
+
+**Setting up email**
+
+Fill in the `SMTP_*` and `EMAIL_FROM` settings in `.env.local` with any mail server the
+club can send from (Google Workspace with an app password, the web host's mail server,
+or a sending service like Postmark or Brevo). Without them, emails are skipped and a line
+is written to the server log instead. For real use, send from an address on the club's own
+domain and set up SPF/DKIM for it, or messages may land in spam.
 
 ## Database design
 
@@ -158,6 +169,5 @@ src/app/              one folder per page (App Router)
 
 - Admin accounts can only be added from the command line (`npm run admin:create`)
 - Divisions (Women's / Men's / Co-Ed) are only editable in the database
-- Emailing pay links and receipts automatically (staff copy the link for now)
-- Club crest in the header (`/public/logo.png`)
+- Payment reminder emails for teams that haven't paid (needs a scheduled job)
 - Real content to replace the placeholders in `db/seed.sql`

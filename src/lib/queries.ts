@@ -125,6 +125,20 @@ export function getPagesByCategory(category: Page["category"]) {
   ]);
 }
 
+/** Pages that sit in a division's menu, e.g. the women's OSL team. */
+export function getDivisionPages() {
+  return query<Page>("SELECT * FROM pages WHERE category = 'division' ORDER BY sort_order, title");
+}
+
+export async function getDivisionPage(divisionSlug: string, slug: string) {
+  const rows = await query<Page>(
+    `SELECT p.* FROM pages p JOIN divisions d ON d.id = p.division_id
+     WHERE p.category = 'division' AND d.slug = ? AND p.slug = ?`,
+    [divisionSlug, slug],
+  );
+  return rows[0] ?? null;
+}
+
 export function getStaff() {
   return query<Staff>("SELECT * FROM staff ORDER BY sort_order, name");
 }

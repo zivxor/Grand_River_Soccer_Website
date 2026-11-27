@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import PageHeader from "@/components/PageHeader";
-import { getDivision, getLeagues } from "@/lib/queries";
+import { getDivision, getDivisionPages, getLeagues } from "@/lib/queries";
 import { fmtFee, leagueMeta } from "@/lib/format";
 
 type Props = { params: Promise<{ division: string }> };
@@ -14,7 +14,8 @@ export async function generateMetadata({ params }: Props) {
 export default async function DivisionPage({ params }: Props) {
   const division = await getDivision((await params).division);
   if (!division) notFound();
-  const leagues = await getLeagues(division.id);
+  const [leagues, allDivisionPages] = await Promise.all([getLeagues(division.id), getDivisionPages()]);
+  const pages = allDivisionPages.filter((p) => p.division_id === division.id);
 
   return (
     <>
@@ -28,6 +29,11 @@ export default async function DivisionPage({ params }: Props) {
           <Link href={`/divisions/${division.slug}/rules`} className="btn">
             {division.name} rules
           </Link>
+          {pages.map((p) => (
+            <Link key={p.slug} href={`/divisions/${division.slug}/info/${p.slug}`} className="btn">
+              {p.title}
+            </Link>
+          ))}
           <Link href="/submit-score" className="btn">Submit your score</Link>
           <Link href="/register" className="btn-accent">Register</Link>
         </div>
