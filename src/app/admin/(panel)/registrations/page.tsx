@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { getRegistrations, type RegistrationStatus } from "@/lib/admin-queries";
 import { getLeagues } from "@/lib/queries";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, fmtFee } from "@/lib/format";
 import { STATUS_STYLE } from "@/components/admin/registrationStatus";
 
 export const metadata = { title: "Registrations" };
@@ -57,6 +57,7 @@ export default async function RegistrationsPage({
                 <th className="px-4 py-3">League</th>
                 <th className="px-4 py-3">Who</th>
                 <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Fee</th>
                 <th className="px-4 py-3">Placed on</th>
                 <th className="px-4 py-3" />
               </tr>
@@ -72,6 +73,15 @@ export default async function RegistrationsPage({
                   </td>
                   <td className="px-4 py-3">
                     <span className={`rounded px-2 py-0.5 text-xs font-semibold ${STATUS_STYLE[r.status]}`}>{r.status}</span>
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    {r.type !== "team" ? (
+                      <span className="text-gray-400">—</span>
+                    ) : r.paid_cents != null ? (
+                      <span className="font-medium text-green-700">Paid {fmtFee(r.paid_cents)}</span>
+                    ) : (
+                      <span className="text-amber-700">Unpaid</span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-gray-600">{r.placed_team_name ?? "—"}</td>
                   <td className="px-4 py-3 text-right">

@@ -37,7 +37,7 @@ export default async function RegisterPage({
       <div className="mx-auto max-w-2xl px-4 py-10">
         {submitted && (
           <Notice kind="success">
-            You&apos;re registered! We&apos;ll email you with payment details and next steps.
+            You&apos;re registered! We&apos;ll be in touch once we&apos;ve found you a team.
           </Notice>
         )}
         {error && <Notice kind="error">{ERRORS[error] ?? "Something went wrong."}</Notice>}

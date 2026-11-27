@@ -1,5 +1,6 @@
 "use server";
 
+import { randomBytes } from "node:crypto";
 import { redirect } from "next/navigation";
 import { execute, query } from "@/lib/db";
 
@@ -27,12 +28,15 @@ export async function registerForLeague(formData: FormData) {
   );
   if (open.length === 0) redirect("/register?error=closed");
 
+  // Teams get a private pay link for the team fee; individuals don't pay online
+  const payToken = type === "team" ? randomBytes(24).toString("base64url") : null;
+
   await execute(
     `INSERT INTO registrations
-       (league_season_id, type, team_name, contact_name, contact_email, contact_phone, notes, waiver_accepted_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, NOW())`,
-    [leagueSeasonId, type, type === "team" ? teamName : null, name, email, phone || null, notes || null],
+       (league_season_id, type, team_name, contact_name, contact_email, contact_phone, notes, waiver_accepted_at, pay_token)
+     VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?)`,
+    [leagueSeasonId, type, type === "team" ? teamName : null, name, email, phone || null, notes || null, payToken],
   );
 
-  redirect("/register?submitted=1");
+  redirect(payToken ? `/pay/${payToken}?new=1` : "/register?submitted=1");
 }

@@ -4,8 +4,17 @@ import Notice from "@/components/Notice";
 import { STATUS_STYLE } from "@/components/admin/registrationStatus";
 import { requireAdmin } from "@/lib/auth";
 import { getRegistration, getTeamsForLeagueSeason } from "@/lib/admin-queries";
-import { fmtDate, fmtTime } from "@/lib/format";
-import { addRegistrationToTeam, createTeamFromRegistration, setRegistrationStatus } from "../actions";
+import ConfirmButton from "@/components/admin/ConfirmButton";
+import { fmtDate, fmtFee, fmtTime } from "@/lib/format";
+import { getPaymentsForRegistration } from "@/lib/payments";
+import { siteUrl, stripeDashboardUrl, stripeEnabled } from "@/lib/stripe";
+import {
+  addOfflinePayment,
+  addRegistrationToTeam,
+  createTeamFromRegistration,
+  setRegistrationStatus,
+  voidPayment,
+} from "../actions";
 
 export const metadata = { title: "Registration" };
 
@@ -15,10 +24,20 @@ const ERRORS: Record<string, string> = {
   taken: "There's already a team with that name in this league. Pick another name.",
   team: "Choose a team from this league.",
   gone: "This registration has already been placed on a team.",
+  amount: "Enter the amount paid, like 850 or 850.00.",
 };
 const DONE: Record<string, string> = {
   status: "Status saved.",
   placed: "Done. They're on the team and the registration is confirmed.",
+  payment: "Payment recorded.",
+  voided: "Payment voided.",
+};
+
+const PAYMENT_STYLE: Record<string, string> = {
+  paid: "text-green-700",
+  open: "text-amber-700",
+  expired: "text-gray-500",
+  refunded: "text-red-700",
 };
 
 export default async function RegistrationPage({
@@ -32,7 +51,11 @@ export default async function RegistrationPage({
   const [{ id }, { done, error }] = await Promise.all([params, searchParams]);
   const reg = await getRegistration(Number(id));
   if (!reg) notFound();
-  const teams = reg.type === "individual" && !reg.placed_team_id ? await getTeamsForLeagueSeason(reg.league_season_id) : [];
+  const [teams, payments] = await Promise.all([
+    reg.type === "individual" && !reg.placed_team_id ? getTeamsForLeagueSeason(reg.league_season_id) : [],
+    reg.type === "team" ? getPaymentsForRegistration(reg.id) : [],
+  ]);
+  const payLink = reg.pay_token ? `${await siteUrl()}/pay/${reg.pay_token}` : null;
 
   return (
     <>
@@ -70,6 +93,79 @@ export default async function RegistrationPage({
           )}
         </dl>
       </div>
+
+      {reg.type === "team" && (
+        <div className="card mb-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-semibold">Team fee</h2>
+            {reg.paid_cents != null ? (
+              <span className="font-semibold text-green-700">Paid {fmtFee(reg.paid_cents)}</span>
+            ) : (
+              <span className="font-semibold text-amber-700">
+                Unpaid{reg.fee_cents ? `: ${fmtFee(reg.fee_cents)} due` : " (no fee set for this league)"}
+              </span>
+            )}
+          </div>
+
+          {payLink && reg.paid_cents == null && (
+            <div>
+              <label className="label" htmlFor="paylink">Pay link: send this to the team</label>
+              <input id="paylink" className="input bg-gray-50 text-sm" readOnly value={payLink} />
+              {!stripeEnabled() && (
+                <p className="mt-1 text-sm text-amber-700">Stripe isn&apos;t set up yet, so this page can&apos;t take payments.</p>
+              )}
+            </div>
+          )}
+
+          {payments.length > 0 && (
+            <table className="w-full text-left text-sm">
+              <tbody className="divide-y divide-gray-100">
+                {payments.map((p) => (
+                  <tr key={p.id}>
+                    <td className="py-2 pr-4 text-gray-600">{fmtDate(p.paid_at ?? p.created_at)}</td>
+                    <td className="py-2 pr-4">{fmtFee(p.amount_cents)}</td>
+                    <td className={`py-2 pr-4 font-medium ${PAYMENT_STYLE[p.status]}`}>
+                      {p.method === "offline" && p.status === "refunded" ? "voided" : p.status}
+                    </td>
+                    <td className="py-2 pr-4 text-gray-600">
+                      {p.method === "stripe"
+                        ? "Stripe"
+                        : `Offline${p.note ? `: ${p.note}` : ""}${p.recorded_by_name ? ` (by ${p.recorded_by_name})` : ""}`}
+                    </td>
+                    <td className="py-2 text-right">
+                      {p.method === "stripe" && p.stripe_payment_intent_id ? (
+                        <a href={stripeDashboardUrl(p.stripe_payment_intent_id)} target="_blank" rel="noreferrer" className="text-brand hover:underline">
+                          View in Stripe
+                        </a>
+                      ) : p.method === "offline" && p.status === "paid" ? (
+                        <form action={voidPayment.bind(null, reg.id, p.id)}>
+                          <ConfirmButton message="Void this offline payment? Use this if it was entered by mistake.">Void</ConfirmButton>
+                        </form>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {reg.paid_cents == null && (
+            <form action={addOfflinePayment.bind(null, reg.id)} className="flex flex-wrap items-end gap-3 border-t border-gray-100 pt-4">
+              <div>
+                <label className="label" htmlFor="amount">Paid another way? Amount ($)</label>
+                <input className="input w-32" id="amount" name="amount" inputMode="decimal" required
+                  defaultValue={reg.fee_cents ? (reg.fee_cents / 100).toFixed(2) : ""} />
+              </div>
+              <div className="min-w-56 flex-1">
+                <label className="label" htmlFor="note">Note</label>
+                <input className="input" id="note" name="note" maxLength={255} placeholder="e-Transfer, cash, cheque #…" />
+              </div>
+              <button className="btn" type="submit">Record payment</button>
+            </form>
+          )}
+          <p className="text-sm text-gray-500">Refund Stripe payments from the Stripe dashboard; they&apos;re marked refunded here automatically.</p>
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <form action={setRegistrationStatus.bind(null, reg.id)} className="card space-y-4">

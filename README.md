@@ -30,6 +30,7 @@ npm run dev                     # open http://localhost:3000
 | `/divisions/[division]/[league]` | Standings, schedule, results | standings view, games |
 | `/submit-score` | Captains submit results | games, saves to score_submissions |
 | `/register` | League registration + waiver | leagues, saves to registrations |
+| `/pay/[token]` | A team's private page for paying its fee | registrations, payments, Stripe |
 | `/tournaments` | Tournaments | tournaments |
 | `/policies`, `/policies/[slug]` | Discipline, refund, privacy, social media, FAQ, waiver | pages |
 | `/admin` | Admin area (login required) | see below |
@@ -85,6 +86,35 @@ Score flow: captain submits on `/submit-score` → row in `score_submissions` (p
 an admin approves it on `/admin/scores` → the score is copied to `games` and the game is marked `final` →
 standings update.
 
+## Team fee payments (Stripe)
+
+1. A team registers → it gets a private pay link (`/pay/<token>`) and lands on it straight away.
+   It can pay then, or bookmark the link and pay later. Staff can also copy the link from
+   the registration in the admin area and email it.
+2. **Pay now** opens Stripe Checkout for the league's fee for that season (in CAD).
+3. Stripe tells the site the payment went through (the webhook at `/api/stripe/webhook`,
+   and again when the payer comes back), the payment is recorded in `payments`, and the
+   registration moves from pending to paid.
+
+Individual registrations don't pay online. Fees paid another way (e-Transfer, cash) are
+recorded on the registration's admin page, so `payments` is always the full record of who
+has paid. Refund Stripe payments in the Stripe dashboard; the webhook marks them refunded.
+
+**Setting up Stripe**
+
+1. Create a Stripe account for the club and copy the **secret key** (start with the test key,
+   `sk_test_...`) into `STRIPE_SECRET_KEY` in `.env.local`.
+2. Set `SITE_URL` to the site's public address.
+3. In Stripe → Developers → Webhooks, add an endpoint `https://<your site>/api/stripe/webhook`
+   with the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+   `checkout.session.expired` and `charge.refunded`. Put its signing secret in `STRIPE_WEBHOOK_SECRET`.
+4. Testing on your own computer: install the Stripe CLI and run
+   `stripe listen --forward-to localhost:3000/api/stripe/webhook`. It prints a `whsec_...`
+   secret to use. Pay with card `4242 4242 4242 4242`, any future date, any CVC.
+5. To go live, swap in the live secret key and a live-mode webhook.
+
+Without `STRIPE_SECRET_KEY`, pay links still work but only show the fee.
+
 ## Database design
 
 The schema is in BCNF: every fact is stored in exactly one place.
@@ -128,6 +158,6 @@ src/app/              one folder per page (App Router)
 
 - Admin accounts can only be added from the command line (`npm run admin:create`)
 - Divisions (Women's / Men's / Co-Ed) are only editable in the database
-- Online payment for registration
+- Emailing pay links and receipts automatically (staff copy the link for now)
 - Club crest in the header (`/public/logo.png`)
 - Real content to replace the placeholders in `db/seed.sql`

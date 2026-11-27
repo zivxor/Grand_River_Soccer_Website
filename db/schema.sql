@@ -9,7 +9,7 @@ USE grand_river_soccer;
 DROP VIEW IF EXISTS standings;
 DROP VIEW IF EXISTS team_game_results;
 DROP TABLE IF EXISTS login_attempts, admin_sessions, contact_messages, discipline_records, score_submissions, games,
-  registration_placements, registrations, team_players, players, teams, league_seasons, leagues, tournaments, venues,
+  payments, registration_placements, registrations, team_players, players, teams, league_seasons, leagues, tournaments, venues,
   divisions, seasons, staff, pages, admins;
 
 -- ---------------------------------------------------------------------------
@@ -242,6 +242,9 @@ CREATE TABLE registrations (
   notes              TEXT NULL,
   waiver_accepted_at TIMESTAMP NULL,
   status             ENUM('pending','paid','confirmed','waitlist','cancelled') NOT NULL DEFAULT 'pending',
+  -- Secret part of the team's pay link (/pay/<token>). Only team registrations
+  -- pay online, so individuals have NULL.
+  pay_token          CHAR(32) NULL UNIQUE,
   created_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_registrations_status (status, created_at),
   FOREIGN KEY (league_season_id) REFERENCES league_seasons(id)
@@ -257,6 +260,30 @@ CREATE TABLE registration_placements (
   placed_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (registration_id) REFERENCES registrations(id) ON DELETE CASCADE,
   FOREIGN KEY (team_id)         REFERENCES teams(id)         ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Team fee payments: one row per Stripe Checkout attempt, plus payments staff
+-- record by hand (e-Transfer, cash). A registration is paid when it has a row
+-- with status 'paid'. amount_cents is what was actually charged: the league fee
+-- can change later, so it's a fact about the payment, not a copy of the fee.
+-- Stripe refunds are done in the Stripe dashboard; the webhook marks them here.
+CREATE TABLE payments (
+  id                       INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  registration_id          INT UNSIGNED NOT NULL,
+  method                   ENUM('stripe','offline') NOT NULL DEFAULT 'stripe',
+  stripe_session_id        VARCHAR(255) NULL UNIQUE,
+  stripe_payment_intent_id VARCHAR(255) NULL UNIQUE,
+  amount_cents             INT UNSIGNED NOT NULL,
+  currency                 CHAR(3) NOT NULL DEFAULT 'cad',
+  status                   ENUM('open','paid','expired','refunded') NOT NULL DEFAULT 'open',
+  created_at               TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  paid_at                  TIMESTAMP NULL,
+  recorded_by              INT UNSIGNED NULL,           -- admin who entered an offline payment
+  note                     VARCHAR(255) NULL,           -- e.g. "e-Transfer ref 12345"
+  CHECK ((method = 'stripe') = (stripe_session_id IS NOT NULL)),
+  INDEX idx_payments_registration (registration_id, status),
+  FOREIGN KEY (registration_id) REFERENCES registrations(id),
+  FOREIGN KEY (recorded_by)     REFERENCES admins(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------------

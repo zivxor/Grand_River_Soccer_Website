@@ -4,7 +4,8 @@ import type { PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/prom
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { execute, isDuplicate, transaction } from "@/lib/db";
-import { optId, text } from "@/lib/form";
+import { dollarsToCents, optId, optText, text } from "@/lib/form";
+import { recordOfflinePayment, voidOfflinePayment } from "@/lib/payments";
 
 const STATUSES = new Set(["pending", "paid", "confirmed", "waitlist", "cancelled"]);
 
@@ -105,4 +106,20 @@ export async function addRegistrationToTeam(registrationId: number, formData: Fo
     return "ok";
   });
   redirect(result === "ok" ? `${back}?done=placed` : `${back}?error=${result}`);
+}
+
+/** Record a team fee paid outside Stripe (e-Transfer, cash, cheque). */
+export async function addOfflinePayment(registrationId: number, formData: FormData) {
+  const admin = await requireAdmin();
+  const back = `/admin/registrations/${registrationId}`;
+  const amount = dollarsToCents(formData, "amount");
+  if (amount === null || Number.isNaN(amount) || amount === 0) redirect(`${back}?error=amount`);
+  await recordOfflinePayment(registrationId, amount, optText(formData, "note"), admin.id);
+  redirect(`${back}?done=payment`);
+}
+
+export async function voidPayment(registrationId: number, paymentId: number) {
+  await requireAdmin();
+  await voidOfflinePayment(paymentId);
+  redirect(`/admin/registrations/${registrationId}?done=voided`);
 }

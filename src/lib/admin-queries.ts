@@ -344,11 +344,16 @@ export type AdminRegistration = {
   season_name: string;
   placed_team_id: number | null;
   placed_team_name: string | null;
+  pay_token: string | null;
+  fee_cents: number | null;
+  paid_cents: number | null; // amount of the paid Stripe payment, if any
 };
 
 const REGISTRATION_SELECT = `
   SELECT r.*, l.name AS league_name, d.name AS division_name, s.name AS season_name,
-         rp.team_id AS placed_team_id, t.name AS placed_team_name
+         rp.team_id AS placed_team_id, t.name AS placed_team_name, ls.fee_cents,
+         (SELECT p.amount_cents FROM payments p
+          WHERE p.registration_id = r.id AND p.status = 'paid' LIMIT 1) AS paid_cents
   FROM registrations r
   JOIN league_seasons ls ON ls.id = r.league_season_id
   JOIN leagues l   ON l.id = ls.league_id
