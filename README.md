@@ -11,6 +11,7 @@ npm install
 cp .env.example .env.local      # then fill in your MySQL password
 npm run db:setup                # creates the database, tables and starter data
 npm run admin:create            # make your admin login
+npm run db:demo                 # optional: fill it with a fictional season for demos
 npm run dev                     # open http://localhost:3000
 ```
 
@@ -77,6 +78,23 @@ in 15 minutes, logins are refused until the 15 minutes are up. Sessions last 14 
 
 The navigation menu is built from the database, so adding a league or a policy page
 makes it appear in the menu automatically.
+
+## Demo data (for pitching)
+
+`npm run db:demo` loads a full, made-up season on top of `db:setup` so every page has
+something real-looking to show:
+
+- The current season becomes one that's halfway through: 6 weeks of results, 6 weeks to go,
+  registration still open. Dates are relative to the day you run it, so **re-run it the day
+  before a demo** to keep "This week's games" current.
+- All 12 leagues: 84 teams with full rosters and captains, 504 games, fees and two venues.
+- Things for the admin dashboard to show: scores waiting for approval, games with no score,
+  new registrations and a waitlist, unpaid team fees, discipline records, contact messages.
+- Sample Meet the Team profiles and two tournaments.
+
+Everything is fictional (all emails are `@example.com`). **Never run it on the live site:**
+it deletes all teams, players, games, registrations and payments first.
+To change the data, edit `scripts/make-demo-sql.py` and run `python3 scripts/make-demo-sql.py`.
 
 ## How standings work
 
