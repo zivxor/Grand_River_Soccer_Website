@@ -4,11 +4,11 @@ A modern rebuild of grandriversoccer.com: Next.js (App Router) + TypeScript + My
 
 ## Setup
 
-You need Node.js 20+ and MySQL 8+.
+You need Node.js 20.9+, MySQL 8.0.16+ and, for the demo data only, Python 3.9+.
 
 ```bash
 npm install
-cp .env.example .env.local      # then fill in your MySQL password
+cp .env.example .env.local      # then fill in your MySQL password (every setting is explained in it)
 npm run db:setup                # creates the database, tables and starter data
 npm run admin:create            # make your admin login
 npm run db:demo                 # optional: fill it with a fictional season for demos
@@ -50,7 +50,7 @@ timezone Vercel or the database runs in.
 | `/about` | Mission & Values | pages (`mission-values`) |
 | `/about/team` | Meet the Team | staff |
 | `/about/contact` | Contact Us + form | pages (`contact`), saves to contact_messages |
-| `/divisions/[division]` | Women's / Men's / Co-Ed overview | divisions, leagues |
+| `/divisions/[division]` | Women's / Men's / Co-Ed overview | divisions, leagues, division pages |
 | `/divisions/[division]/rules` | Division rules | pages (`rules-<division>`) |
 | `/divisions/[division]/info/[slug]` | Extra pages in a division's menu, e.g. Women's → OSL Competitive Team | pages (category `division`) |
 | `/divisions/[division]/[league]` | Standings, schedule, results | standings view, games |
@@ -60,14 +60,15 @@ timezone Vercel or the database runs in.
 | `/tournaments` | Tournaments | tournaments |
 | `/policies`, `/policies/[slug]` | Discipline, refund, privacy, social media, FAQ, waiver | pages |
 | `/admin` | Admin area (login required) | see below |
+| `/api/stripe/webhook` | Stripe reports payments here (not a page) | payments |
+| `/competitive-womens-soccer` | Old site address, redirects to the OSL page | `next.config.ts` |
 
 ## Admin area
 
 League staff log in at `/admin/login`. There's no sign-up page: create accounts with
-`npm run admin:create` (run it again with the same email to reset a password).
+`npm run admin:create` (`admin:create:prod` for the hosted site). Run it again with the
+same email to reset a password.
 
-| URL | What staff do there |
-| --- | --- |
 **Week to week**
 
 | URL | What staff do there |
@@ -89,7 +90,7 @@ League staff log in at `/admin/login`. There's no sign-up page: create accounts 
 | `/admin/venues` | Venues used by games, leagues and tournaments |
 | `/admin/tournaments` | Tournament listings (hidden until published) |
 | `/admin/staff` | The Meet the Team page |
-| `/admin/pages` | Edit mission, rules, policies, FAQ, waiver; add new policy pages |
+| `/admin/pages` | Edit mission, rules, policies, FAQ, waiver; add policy pages and pages in a division's menu, with an optional photo |
 
 Starting a new season: **Seasons → New season** (copy the leagues from the last one) →
 check fees and venues → **Open registration** → **Make this the current season** when
@@ -100,8 +101,8 @@ in 15 minutes, logins are refused until the 15 minutes are up. Sessions last 14 
 `admin_sessions` (only a hash of the cookie). Every admin page **and** server action calls
 `requireAdmin()` from `src/lib/auth.ts`. Add that call to anything new under `/admin`.
 
-The navigation menu is built from the database, so adding a league or a policy page
-makes it appear in the menu automatically.
+The navigation menu is built from the database, so adding a league, a policy page or a
+division page makes it appear in the menu automatically.
 
 ## Demo data (for pitching)
 
@@ -116,8 +117,10 @@ season on top of `db:setup` so every page has something real-looking to show:
   new registrations and a waitlist, unpaid team fees, discipline records, contact messages.
 - Sample Meet the Team profiles and two tournaments.
 
-Everything is fictional (all emails are `@example.com`). **Never run it on the live site:**
-it deletes all teams, players, games, registrations and payments first.
+Everything is fictional (all emails are `@example.com`). Run it on a site used for demos
+only, **never once real teams have signed up**: it first deletes all teams, players, games,
+score submissions, registrations, payments, discipline records, venues, staff, tournaments
+and contact messages.
 To change the data, edit `scripts/make-demo-sql.py` (it writes `db/demo.sql`, which isn't
 kept in git). Needs Python 3.9+.
 
@@ -148,7 +151,8 @@ has paid. Refund Stripe payments in the Stripe dashboard; the webhook marks them
 **Setting up Stripe**
 
 1. Create a Stripe account for the club and copy the **secret key** (start with the test key,
-   `sk_test_...`) into `STRIPE_SECRET_KEY` in `.env.local`.
+   `sk_test_...`) into `STRIPE_SECRET_KEY`: in `.env.local` on your computer, and in Vercel's
+   Environment Variables for the live site. The same goes for the settings below.
 2. Set `SITE_URL` to the site's public address.
 3. In Stripe → Developers → Webhooks, add an endpoint `https://<your site>/api/stripe/webhook`
    with the events `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
@@ -163,7 +167,7 @@ emails are sent.
 
 **Setting up email**
 
-Fill in the `SMTP_*` and `EMAIL_FROM` settings in `.env.local` with any mail server the
+Fill in the `SMTP_*` and `EMAIL_FROM` settings (`.env.local`, and Vercel for the live site) with any mail server the
 club can send from (Google Workspace with an app password, the web host's mail server,
 or a sending service like Postmark or Brevo). Without them, emails are skipped and a line
 is written to the server log instead. For real use, send from an address on the club's own
@@ -182,10 +186,16 @@ The schema is in BCNF: every fact is stored in exactly one place.
 - A `discipline_records` row is against a player or a team, never both.
 - Form tables (`registrations`, `score_submissions`, `contact_messages`) keep names and
   emails exactly as typed. They record what was sent, not who the person is.
+- Which team a registration was put on is its own table (`registration_placements`),
+  and `payments` is the one record of who has paid (Stripe or offline).
+- All dates with a time (`DATETIME`/`TIMESTAMP`) are stored in UTC and shown in Toronto
+  time. Plain days (`DATE`, e.g. season and tournament dates) are calendar days.
 
 ## Editing page text
 
-Text pages (mission, rules, policies, FAQ, waiver) are rows in the `pages` table. Format:
+Text pages (mission, rules, policies, FAQ, waiver, division pages like the OSL team) are
+rows in the `pages` table, edited in **Admin → Page text**. Email addresses and `https://`
+links in the text become clickable automatically. Format:
 
 ```
 A paragraph.
@@ -199,13 +209,30 @@ A paragraph.
 ## Project layout
 
 ```
-db/schema.sql         tables + standings view
-db/seed.sql           divisions & leagues from the current site, sample teams/games, placeholder text
-src/lib/db.ts         MySQL connection pool + query helpers
-src/lib/queries.ts    every SELECT the site uses
-src/lib/types.ts      TypeScript types for the rows
-src/components/       Header (menu), Footer, GameList, Prose, ...
-src/app/              one folder per page (App Router)
+db/schema.sql               tables, standings views, game triggers
+db/seed.sql                 divisions & leagues from the current site, sample teams/games, placeholder text
+db/demo.sql                 generated demo season (not in git; see Demo data)
+scripts/run-sql.mjs         runs the .sql files (db:setup, db:demo)
+scripts/create-admin.mjs    admin:create
+scripts/make-demo-sql.py    writes db/demo.sql
+scripts/db-connect.mjs      database settings shared by the scripts
+public/                     club crest (logo.png) and page photos (images/)
+src/app/                    one folder per page (App Router); admin/ is the admin area,
+                            pay/ the team fee page, api/stripe/webhook the Stripe webhook
+src/app/icon.png            browser tab icon (the crest)
+src/components/             Header (menu), Footer, GameList, Prose, ...
+src/components/admin/       forms and buttons used by the admin pages
+src/lib/db.ts               MySQL connection pool (UTC, TLS) + query helpers
+src/lib/queries.ts          the public site's SELECTs
+src/lib/admin-queries.ts    the admin area's SELECTs
+src/lib/auth.ts             admin login sessions and lockout
+src/lib/password.ts         password hashing (scrypt)
+src/lib/payments.ts         team fees: pay links, Stripe results, offline payments
+src/lib/stripe.ts           Stripe client
+src/lib/email.ts            outgoing email (SMTP) and the pay-link email
+src/lib/form.ts             reading and checking admin form input
+src/lib/format.ts           dates, times, fees, page URLs
+src/lib/types.ts            TypeScript types for the rows
 ```
 
 ## Still to build
