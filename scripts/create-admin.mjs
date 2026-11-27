@@ -1,10 +1,11 @@
 // Create an admin account, or reset an existing admin's password.
-// Usage: npm run admin:create
-// Reads the database settings from .env.local, like the site does.
+// Usage: npm run admin:create        (local database, settings from .env.local)
+//        npm run admin:create:prod   (hosted database, settings from .env.production.local)
 
 import { randomBytes, scrypt } from "node:crypto";
 import { createInterface } from "node:readline";
 import mysql from "mysql2/promise";
+import { connectionOptions, databaseName } from "./db-connect.mjs";
 
 // Same format as src/lib/password.ts. Keep the two in sync.
 function hashPassword(password) {
@@ -52,13 +53,7 @@ if (password !== again) {
   process.exit(1);
 }
 
-const db = await mysql.createConnection({
-  host: process.env.DATABASE_HOST ?? "localhost",
-  port: Number(process.env.DATABASE_PORT ?? 3306),
-  user: process.env.DATABASE_USER ?? "root",
-  password: process.env.DATABASE_PASSWORD ?? "",
-  database: process.env.DATABASE_NAME ?? "grand_river_soccer",
-});
+const db = await mysql.createConnection(connectionOptions({ database: databaseName() }));
 
 const hash = await hashPassword(password);
 const [res] = await db.query(

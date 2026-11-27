@@ -1,10 +1,26 @@
 """Generates db/demo.sql: fictional demo data for pitching the Grand River Soccer site.
 
-Usage (from the project folder):  python3 scripts/make-demo-sql.py
-Then load it:                     npm run db:demo
+`npm run db:demo` runs this and loads the result, so the dates are always
+relative to today. Times are worked out in league time (America/Toronto,
+daylight saving included) and written in UTC, which is how the site stores them.
 """
 import random
 import secrets
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+LEAGUE_TZ = ZoneInfo("America/Toronto")
+NOW = datetime.now(LEAGUE_TZ)
+TODAY = NOW.date()
+
+def utc(day, hour, minute=0):
+    """League-time wall clock on `day` -> UTC 'YYYY-MM-DD HH:MM:SS' for a DATETIME column."""
+    local = datetime.combine(day, time(hour, minute), LEAGUE_TZ)
+    return local.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), local <= NOW
+
+def mysql_dow(d):
+    """MySQL DAYOFWEEK numbering: 1 = Sunday ... 7 = Saturday."""
+    return (d.weekday() + 1) % 7 + 1
 
 random.seed(2027)
 
@@ -66,6 +82,7 @@ w("""-- ========================================================================
 -- =============================================================================
 
 USE grand_river_soccer;
+SET time_zone = '+00:00';  -- times are stored in UTC
 
 SET FOREIGN_KEY_CHECKS = 0;
 DELETE FROM payments;
@@ -86,10 +103,8 @@ SET FOREIGN_KEY_CHECKS = 1;
 -- ---------------------------------------------------------------- season
 -- Named after the current quarter, e.g. "Fall 2026"
 UPDATE seasons SET
-  name = CONCAT(ELT(QUARTER(CURDATE()), 'Winter', 'Spring', 'Summer', 'Fall'), ' ', YEAR(CURDATE())),
-  slug = LOWER(CONCAT(ELT(QUARTER(CURDATE()), 'Winter', 'Spring', 'Summer', 'Fall'), '-', YEAR(CURDATE()))),
-  starts_on = DATE_SUB(CURDATE(), INTERVAL 6 WEEK),
-  ends_on   = DATE_ADD(CURDATE(), INTERVAL 6 WEEK),
+  name = '{SEASON}', slug = '{SEASON_SLUG}',
+  starts_on = '{SEASON_START}', ends_on = '{SEASON_END}',
   is_current = TRUE,
   registration_open = TRUE
 WHERE id = 1;
@@ -99,6 +114,10 @@ INSERT INTO venues (id, name, address, map_url) VALUES
   (1, 'Riverside Indoor Dome (demo)', '100 Example Rd, Kitchener, ON', NULL),
   (2, 'Eastside Sports Centre (demo)', '200 Sample St, Waterloo, ON', NULL);
 """)
+
+SEASON = f"{['Winter', 'Spring', 'Summer', 'Fall'][(TODAY.month - 1) // 3]} {TODAY.year}"
+out[0] = (out[0].replace("{SEASON}", SEASON).replace("{SEASON_SLUG}", SEASON.lower().replace(" ", "-"))
+          .replace("{SEASON_START}", str(TODAY - timedelta(weeks=6))).replace("{SEASON_END}", str(TODAY + timedelta(weeks=6))))
 
 w("-- ---------------------------------------------------------------- fees, venues, capacity")
 for ls, div, fmt, dow, n, venue, fee in LEAGUES:
@@ -195,29 +214,26 @@ for ls, div, fmt, dow, n, venue, fee in LEAGUES:
             hour = 19 + slot if fmt == "7v7" else 18 + slot
             minute = 0 if fmt == "7v7" else (30 if slot % 2 else 0)
             hs, as_ = goals(strength[h], strength[a], fmt), goals(strength[a], strength[h], fmt)
-            # the date of weekday `dow` in week `week` relative to this week
-            when = (f"DATE_ADD(CURDATE(), INTERVAL ({week * 7} + MOD({dow} - DAYOFWEEK(CURDATE()) + 7, 7)) DAY)"
-                    f" + INTERVAL {hour * 60 + minute} MINUTE")
-            game_rows.append((gid, h, a, venue, when, hs, as_))
+            # the league's night in week `week`, counted from this week
+            day = TODAY + timedelta(days=week * 7 + (dow - mysql_dow(TODAY)) % 7)
+            when, played = utc(day, hour, minute)
+            game_rows.append((gid, h, a, venue, when, hs, as_, played))
             league_games[ls].append((gid, h, a, week))
 
 w("""
 -- ---------------------------------------------------------------- games
--- 12 weekly rounds per league: 6 before this week, 6 after. Scores are filled
--- in below only for games that have already started.""")
+-- 12 weekly rounds per league: 6 before this week, 6 after. Games that have
+-- already started are final with a score. Times are UTC.""")
+def game_values(g, h, a, v, when, hs, as_, played):
+    if played:
+        return f"({g}, {h}, {a}, {v}, '{when}', {hs}, {as_}, 'final')"
+    return f"({g}, {h}, {a}, {v}, '{when}', NULL, NULL, 'scheduled')"
 for i in range(0, len(game_rows), 60):
     chunk = game_rows[i:i + 60]
-    w("INSERT INTO games (id, home_team_id, away_team_id, venue_id, starts_at, status) VALUES\n  " +
-      ",\n  ".join(f"({g}, {h}, {a}, {v}, {when}, 'scheduled')" for g, h, a, v, when, hs, as_ in chunk) + ";")
+    w("INSERT INTO games (id, home_team_id, away_team_id, venue_id, starts_at, home_score, away_score, status) VALUES\n  " +
+      ",\n  ".join(game_values(*row) for row in chunk) + ";")
 
-w("\n-- Results (only applied to games in the past)")
-w("CREATE TEMPORARY TABLE demo_scores (game_id INT UNSIGNED PRIMARY KEY, hs TINYINT UNSIGNED, aws TINYINT UNSIGNED);")
-w("INSERT INTO demo_scores VALUES\n  " + ",\n  ".join(f"({g}, {hs}, {as_})" for g, h, a, v, when, hs, as_ in game_rows) + ";")
-w("""UPDATE games g JOIN demo_scores d ON d.game_id = g.id
-  SET g.home_score = d.hs, g.away_score = d.aws, g.status = 'final'
-  WHERE g.starts_at < NOW();
-DROP TEMPORARY TABLE demo_scores;
-
+w("""
 -- One game cancelled (venue issue) in the latest round
 UPDATE games g JOIN (
   SELECT g2.id FROM games g2 JOIN teams t ON t.id = g2.home_team_id
@@ -320,11 +336,11 @@ INSERT INTO staff (name, role, bio, email, sort_order) VALUES
 -- ---------------------------------------------------------------- tournaments
 INSERT INTO tournaments (name, slug, starts_on, ends_on, venue_id, description, registration_url, is_published) VALUES
   ('Spring Indoor Cup', 'spring-indoor-cup',
-   DATE_ADD(CURDATE(), INTERVAL 10 WEEK), DATE_ADD(CURDATE(), INTERVAL 10 WEEK) + INTERVAL 1 DAY, 1,
+   '{T1_START}', '{T1_END}', 1,
    'Sample tournament: a two-day 7v7 tournament for men''s, women''s and co-ed teams.\\nGuaranteed 4 games per team, medals for the winners.',
    NULL, TRUE),
   ('Summer Kickoff 5v5', 'summer-kickoff-5v5',
-   DATE_ADD(CURDATE(), INTERVAL 22 WEEK), NULL, 2,
+   '{T2_START}', NULL, 2,
    'Sample tournament: one-day 5v5 tournament to start the summer season.', NULL, TRUE);
 
 -- ---------------------------------------------------------------- contact messages
@@ -332,6 +348,10 @@ INSERT INTO contact_messages (name, email, message, created_at) VALUES
   ('Alex Fournier', 'alex.fournier@example.com', 'Hi, I just moved to the area. Is there still room for an individual player in a co-ed league?', DATE_SUB(NOW(), INTERVAL 1 DAY)),
   ('Chris Patel', 'chris.patel@example.com', 'Our team wants to move up to the Premier division next season. Who do we talk to?', DATE_SUB(NOW(), INTERVAL 3 DAY));
 """)
+
+out[-1] = (out[-1].replace("{T1_START}", str(TODAY + timedelta(weeks=10)))
+           .replace("{T1_END}", str(TODAY + timedelta(weeks=10, days=1)))
+           .replace("{T2_START}", str(TODAY + timedelta(weeks=22))))
 
 import os
 open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "db", "demo.sql"), "w").write("\n".join(out) + "\n")

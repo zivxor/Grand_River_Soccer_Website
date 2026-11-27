@@ -3,6 +3,7 @@
 -- Run: mysql -u root -p < db/seed.sql
 
 USE grand_river_soccer;
+SET time_zone = '+00:00';  -- times are stored in UTC
 
 INSERT INTO seasons (id, name, slug, starts_on, ends_on, is_current, registration_open) VALUES
   (1, 'Winter 2027', 'winter-2027', '2027-01-04', '2027-03-28', TRUE, TRUE);
@@ -36,6 +37,7 @@ INSERT INTO league_seasons (id, league_id, season_id) VALUES
 
 -- SAMPLE teams + games in Men's Tuesday 7v7 Premier so standings & schedule have something to show.
 -- Dates are relative to "now" so the demo always has past results and upcoming games.
+-- Times are UTC: 01:00/02:00 UTC is 8pm/9pm in Toronto in winter (9pm/10pm in summer).
 INSERT INTO teams (id, league_season_id, name) VALUES
   (1, 6, 'Sample FC'),
   (2, 6, 'Example United'),
@@ -43,16 +45,16 @@ INSERT INTO teams (id, league_season_id, name) VALUES
   (4, 6, 'Test City');
 
 INSERT INTO games (home_team_id, away_team_id, starts_at, home_score, away_score, status) VALUES
-  (1, 2, DATE_SUB(CURDATE(), INTERVAL 14 DAY) + INTERVAL 20 HOUR, 3, 1, 'final'),
-  (3, 4, DATE_SUB(CURDATE(), INTERVAL 14 DAY) + INTERVAL 21 HOUR, 2, 2, 'final'),
-  (1, 3, DATE_SUB(CURDATE(), INTERVAL 7 DAY)  + INTERVAL 20 HOUR, 0, 1, 'final'),
-  (2, 4, DATE_SUB(CURDATE(), INTERVAL 7 DAY)  + INTERVAL 21 HOUR, 4, 2, 'final'),
+  (1, 2, DATE_SUB(CURDATE(), INTERVAL 14 DAY) + INTERVAL 25 HOUR, 3, 1, 'final'),
+  (3, 4, DATE_SUB(CURDATE(), INTERVAL 14 DAY) + INTERVAL 26 HOUR, 2, 2, 'final'),
+  (1, 3, DATE_SUB(CURDATE(), INTERVAL 7 DAY)  + INTERVAL 25 HOUR, 0, 1, 'final'),
+  (2, 4, DATE_SUB(CURDATE(), INTERVAL 7 DAY)  + INTERVAL 26 HOUR, 4, 2, 'final'),
   -- played but no score yet → shows up on "Submit Your Score"
-  (1, 4, DATE_SUB(CURDATE(), INTERVAL 1 DAY)  + INTERVAL 20 HOUR, NULL, NULL, 'scheduled'),
-  (2, 3, DATE_SUB(CURDATE(), INTERVAL 1 DAY)  + INTERVAL 21 HOUR, NULL, NULL, 'scheduled'),
+  (1, 4, DATE_SUB(CURDATE(), INTERVAL 1 DAY)  + INTERVAL 25 HOUR, NULL, NULL, 'scheduled'),
+  (2, 3, DATE_SUB(CURDATE(), INTERVAL 1 DAY)  + INTERVAL 26 HOUR, NULL, NULL, 'scheduled'),
   -- upcoming
-  (4, 3, DATE_ADD(CURDATE(), INTERVAL 6 DAY)  + INTERVAL 20 HOUR, NULL, NULL, 'scheduled'),
-  (2, 1, DATE_ADD(CURDATE(), INTERVAL 6 DAY)  + INTERVAL 21 HOUR, NULL, NULL, 'scheduled');
+  (4, 3, DATE_ADD(CURDATE(), INTERVAL 6 DAY)  + INTERVAL 25 HOUR, NULL, NULL, 'scheduled'),
+  (2, 1, DATE_ADD(CURDATE(), INTERVAL 6 DAY)  + INTERVAL 26 HOUR, NULL, NULL, 'scheduled');
 
 -- PLACEHOLDER page text — paste the league's real wording in here.
 INSERT INTO pages (slug, title, category, sort_order, body) VALUES

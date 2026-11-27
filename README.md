@@ -15,8 +15,32 @@ npm run db:demo                 # optional: fill it with a fictional season for 
 npm run dev                     # open http://localhost:3000
 ```
 
-`db:setup` asks for your MySQL password twice (once per file). You can also run
-`db/schema.sql` and then `db/seed.sql` from MySQL Workbench.
+The `db:*` and `admin:create` commands read the database settings from `.env.local`.
+They don't need the `mysql` command-line client. `db:setup` **erases** the database it
+points at and starts fresh.
+
+## Deploying (Vercel + hosted MySQL)
+
+Vercel runs the site; the database lives with a MySQL host. The host must allow
+**triggers** and **CHECK constraints** (MySQL 8.0.16+), e.g. Aiven for MySQL or Railway.
+PlanetScale and TiDB don't support triggers, so they won't work.
+
+1. **Create the database** with your MySQL host. Put its host, port, user, password and
+   CA certificate in `.env.production.local` (git ignores it).
+2. **Set it up** from your computer:
+   ```bash
+   npm run db:setup:prod        # tables + starter data (asks you to type the host name)
+   npm run db:demo:prod         # optional: fictional season for a demo
+   npm run admin:create:prod    # your admin login on the hosted site
+   ```
+3. **Deploy on Vercel:** import the GitHub repo (or run `npx vercel`), then add every
+   non-empty line of `.env.production.local` under Project → Settings → Environment
+   Variables, and redeploy. Set `SITE_URL` to the site's address.
+4. **Stripe and email** (optional): add their keys there too, and point the Stripe
+   webhook at `https://<your site>/api/stripe/webhook`.
+
+Times are stored in UTC and shown in Toronto time, so it doesn't matter which
+timezone Vercel or the database runs in.
 
 ## Site map
 
@@ -81,12 +105,12 @@ makes it appear in the menu automatically.
 
 ## Demo data (for pitching)
 
-`npm run db:demo` loads a full, made-up season on top of `db:setup` so every page has
-something real-looking to show:
+`npm run db:demo` (or `db:demo:prod` for the hosted database) loads a full, made-up
+season on top of `db:setup` so every page has something real-looking to show:
 
 - The current season becomes one that's halfway through: 6 weeks of results, 6 weeks to go,
-  registration still open. Dates are relative to the day you run it, so **re-run it the day
-  before a demo** to keep "This week's games" current.
+  registration still open. It's regenerated each time with dates relative to that day, so
+  **re-run it the day before a demo** to keep "This week's games" current.
 - All 12 leagues: 84 teams with full rosters and captains, 504 games, fees and two venues.
 - Things for the admin dashboard to show: scores waiting for approval, games with no score,
   new registrations and a waitlist, unpaid team fees, discipline records, contact messages.
@@ -94,7 +118,8 @@ something real-looking to show:
 
 Everything is fictional (all emails are `@example.com`). **Never run it on the live site:**
 it deletes all teams, players, games, registrations and payments first.
-To change the data, edit `scripts/make-demo-sql.py` and run `python3 scripts/make-demo-sql.py`.
+To change the data, edit `scripts/make-demo-sql.py` (it writes `db/demo.sql`, which isn't
+kept in git). Needs Python 3.9+.
 
 ## How standings work
 
