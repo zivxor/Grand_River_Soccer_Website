@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #2e7d32;
+  --color-brand-dark: #1b5e20;
+  --color-brand-light: #e8f5e9;
+  --color-accent: #7cb342;
+}
+
+@theme inline {
+  --font-display: var(--font-oswald), "Arial Narrow", sans-serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+}
+
+/* Shared form styles */
+@layer components {
+  .input {
+    @apply w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-gray-900
+      focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30;
+  }
+  .label {
+    @apply mb-1 block text-sm font-medium text-gray-700;
+  }
+  .btn {
+    @apply inline-block rounded-md bg-brand px-5 py-2.5 font-semibold text-white
+      transition hover:bg-brand-dark;
+  }
+  .btn-accent {
+    @apply inline-block rounded-md bg-accent px-5 py-2.5 font-semibold text-white
+      transition hover:brightness-110;
+  }
+  .card {
+    @apply rounded-lg border border-gray-200 bg-white p-6 shadow-sm;
+  }
+}
