@@ -10,6 +10,7 @@ You need Node.js 20+ and MySQL 8+.
 npm install
 cp .env.example .env.local      # then fill in your MySQL password
 npm run db:setup                # creates the database, tables and starter data
+npm run admin:create            # make your admin login
 npm run dev                     # open http://localhost:3000
 ```
 
@@ -31,6 +32,46 @@ npm run dev                     # open http://localhost:3000
 | `/register` | League registration + waiver | leagues, saves to registrations |
 | `/tournaments` | Tournaments | tournaments |
 | `/policies`, `/policies/[slug]` | Discipline, refund, privacy, social media, FAQ, waiver | pages |
+| `/admin` | Admin area (login required) | see below |
+
+## Admin area
+
+League staff log in at `/admin/login`. There's no sign-up page: create accounts with
+`npm run admin:create` (run it again with the same email to reset a password).
+
+| URL | What staff do there |
+| --- | --- |
+**Week to week**
+
+| URL | What staff do there |
+| --- | --- |
+| `/admin` | Dashboard: scores to review, games with no score, new registrations, messages |
+| `/admin/scores` | Approve or reject captains' score submissions |
+| `/admin/schedule` | Add games, change times/venues, fix scores, cancel or delete games |
+| `/admin/teams` | Add/rename/delete teams, manage rosters and captains |
+| `/admin/registrations` | Review sign-ups, set status, turn a team registration into a team or put an individual on one |
+| `/admin/discipline` | Record cards and suspensions against a player or a team |
+| `/admin/messages` | Read Contact Us messages |
+
+**Setup and content**
+
+| URL | What staff do there |
+| --- | --- |
+| `/admin/seasons` | Create a season (copying last season's leagues), pick its leagues, fees and venues, open registration, make it current |
+| `/admin/leagues` | Add, edit and retire leagues |
+| `/admin/venues` | Venues used by games, leagues and tournaments |
+| `/admin/tournaments` | Tournament listings (hidden until published) |
+| `/admin/staff` | The Meet the Team page |
+| `/admin/pages` | Edit mission, rules, policies, FAQ, waiver; add new policy pages |
+
+Starting a new season: **Seasons → New season** (copy the leagues from the last one) →
+check fees and venues → **Open registration** → **Make this the current season** when
+the site should switch over.
+
+Passwords are hashed with scrypt. After 5 wrong passwords for one email (or 20 from one IP)
+in 15 minutes, logins are refused until the 15 minutes are up. Sessions last 14 days and are stored in
+`admin_sessions` (only a hash of the cookie). Every admin page **and** server action calls
+`requireAdmin()` from `src/lib/auth.ts`. Add that call to anything new under `/admin`.
 
 The navigation menu is built from the database, so adding a league or a policy page
 makes it appear in the menu automatically.
@@ -41,7 +82,7 @@ Standings are never typed in by hand. The `standings` view in `db/schema.sql` ca
 GP / W / D / L / GF / GA / GD / PTS from every game with `status = 'final'`.
 
 Score flow: captain submits on `/submit-score` → row in `score_submissions` (pending) →
-an admin approves it → the score is copied to `games` and the game is marked `final` →
+an admin approves it on `/admin/scores` → the score is copied to `games` and the game is marked `final` →
 standings update.
 
 ## Database design
@@ -85,7 +126,8 @@ src/app/              one folder per page (App Router)
 
 ## Still to build
 
-- Admin area (login, approve scores, enter schedules, manage teams, edit pages)
+- Admin accounts can only be added from the command line (`npm run admin:create`)
+- Divisions (Women's / Men's / Co-Ed) are only editable in the database
 - Online payment for registration
 - Club crest in the header (`/public/logo.png`)
 - Real content to replace the placeholders in `db/seed.sql`

@@ -1,6 +1,6 @@
 import PageHeader from "@/components/PageHeader";
 import { getTournaments } from "@/lib/queries";
-import { fmtDate } from "@/lib/format";
+import { fmtDay } from "@/lib/format";
 
 export const metadata = { title: "Tournaments" };
 
@@ -18,8 +18,8 @@ export default async function TournamentsPage() {
               <article key={t.id} className="card">
                 <h2 className="font-display text-2xl uppercase text-brand-dark">{t.name}</h2>
                 <p className="text-sm text-gray-600">
-                  {t.starts_on && fmtDate(t.starts_on)}
-                  {t.ends_on && ` – ${fmtDate(t.ends_on)}`}
+                  {t.starts_on && fmtDay(t.starts_on)}
+                  {t.ends_on && ` – ${fmtDay(t.ends_on)}`}
                   {t.venue_name && ` · ${t.venue_name}`}
                 </p>
                 {t.description && <p className="mt-3 whitespace-pre-line text-gray-700">{t.description}</p>}

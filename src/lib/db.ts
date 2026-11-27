@@ -13,6 +13,10 @@ export const pool =
     database: process.env.DATABASE_NAME ?? "grand_river_soccer",
     connectionLimit: 10,
     decimalNumbers: true, // SUM() etc. come back as numbers, not strings
+    // DATE columns (season and tournament days) come back as "YYYY-MM-DD" strings.
+    // As Date objects they'd be midnight in the server's timezone, which can show
+    // as the day before once formatted in league time.
+    dateStrings: ["DATE"],
   });
 
 if (process.env.NODE_ENV !== "production") globalForDb.pool = pool;
@@ -27,4 +31,25 @@ export async function query<T>(sql: string, params: unknown[] = []): Promise<T[]
 export async function execute(sql: string, params: unknown[] = []) {
   const [result] = await pool.query<mysql.ResultSetHeader>(sql, params);
   return result;
+}
+
+/** Run several statements that must all succeed or all be undone. */
+export async function transaction<T>(fn: (conn: mysql.PoolConnection) => Promise<T>) {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const result = await fn(conn);
+    await conn.commit();
+    return result;
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+/** True if a query failed because it broke a UNIQUE key. */
+export function isDuplicate(err: unknown) {
+  return (err as { code?: string })?.code === "ER_DUP_ENTRY";
 }

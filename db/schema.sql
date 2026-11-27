@@ -8,9 +8,44 @@ USE grand_river_soccer;
 -- Drop in reverse dependency order so the script can be re-run
 DROP VIEW IF EXISTS standings;
 DROP VIEW IF EXISTS team_game_results;
-DROP TABLE IF EXISTS contact_messages, discipline_records, score_submissions, games,
-  registrations, team_players, players, teams, league_seasons, leagues, tournaments, venues,
+DROP TABLE IF EXISTS login_attempts, admin_sessions, contact_messages, discipline_records, score_submissions, games,
+  registration_placements, registrations, team_players, players, teams, league_seasons, leagues, tournaments, venues,
   divisions, seasons, staff, pages, admins;
+
+-- ---------------------------------------------------------------------------
+-- Admin accounts: league staff who log in at /admin.
+-- Create one with: npm run admin:create
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE admins (
+  id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  email         VARCHAR(255) NOT NULL UNIQUE,
+  name          VARCHAR(100) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,              -- scrypt, see src/lib/password.ts
+  created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- One row per logged-in browser. Only a SHA-256 of the cookie value is stored,
+-- so a leaked copy of this table can't be used to log in.
+CREATE TABLE admin_sessions (
+  token_hash CHAR(64) PRIMARY KEY,
+  admin_id   INT UNSIGNED NOT NULL,
+  expires_at DATETIME NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_admin_sessions_admin (admin_id),
+  FOREIGN KEY (admin_id) REFERENCES admins(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Failed logins, used to lock out password guessing (see src/lib/auth.ts).
+-- Cleared for an email when it logs in successfully; old rows are pruned.
+CREATE TABLE login_attempts (
+  id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  email        VARCHAR(255) NOT NULL,
+  ip           VARCHAR(45) NOT NULL,
+  attempted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_login_attempts_email (email, attempted_at),
+  INDEX idx_login_attempts_ip (ip, attempted_at)
+) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------------
 -- Core league structure
@@ -151,8 +186,8 @@ BEGIN
 END//
 DELIMITER ;
 
--- Scores sent in by teams. An admin approves them, which copies the score
--- onto the game and marks it final. Only final games count in standings.
+-- Scores sent in by teams. An admin approves one, which copies the score onto
+-- the game and marks it final. Only final games count in standings.
 CREATE TABLE score_submissions (
   id                 INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   game_id            INT UNSIGNED NOT NULL,
@@ -164,7 +199,10 @@ CREATE TABLE score_submissions (
   status             ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
   created_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   reviewed_at        TIMESTAMP NULL,
-  FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE
+  reviewed_by        INT UNSIGNED NULL,
+  INDEX idx_score_submissions_status (status, created_at),
+  FOREIGN KEY (game_id)     REFERENCES games(id)  ON DELETE CASCADE,
+  FOREIGN KEY (reviewed_by) REFERENCES admins(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- A record is against a player OR a whole team, never both: a player's team
@@ -205,7 +243,20 @@ CREATE TABLE registrations (
   waiver_accepted_at TIMESTAMP NULL,
   status             ENUM('pending','paid','confirmed','waitlist','cancelled') NOT NULL DEFAULT 'pending',
   created_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_registrations_status (status, created_at),
   FOREIGN KEY (league_season_id) REFERENCES league_seasons(id)
+) ENGINE=InnoDB;
+
+-- Which team an admin put a registration on (a new team for a team registration,
+-- an existing one for an individual). Its own table, not a column on
+-- registrations: the team already decides the league season, so storing both on
+-- one row would repeat a fact and break BCNF.
+CREATE TABLE registration_placements (
+  registration_id INT UNSIGNED PRIMARY KEY,
+  team_id         INT UNSIGNED NOT NULL,
+  placed_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (registration_id) REFERENCES registrations(id) ON DELETE CASCADE,
+  FOREIGN KEY (team_id)         REFERENCES teams(id)         ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------------
@@ -256,14 +307,6 @@ CREATE TABLE contact_messages (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
--- League staff who can log in to manage the site (admin area comes next)
-CREATE TABLE admins (
-  id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  email         VARCHAR(255) NOT NULL UNIQUE,
-  name          VARCHAR(100) NOT NULL,
-  password_hash VARCHAR(255) NOT NULL,
-  created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------------
 -- Standings: calculated automatically from final games (3 pts win, 1 draw)

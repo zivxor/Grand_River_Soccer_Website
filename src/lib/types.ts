@@ -2,8 +2,8 @@ export type Season = {
   id: number;
   name: string;
   slug: string;
-  starts_on: Date | null;
-  ends_on: Date | null;
+  starts_on: string | null; // "YYYY-MM-DD"
+  ends_on: string | null;
   is_current: number;
   registration_open: number;
 };
@@ -82,8 +82,8 @@ export type Tournament = {
   id: number;
   name: string;
   slug: string;
-  starts_on: Date | null;
-  ends_on: Date | null;
+  starts_on: string | null; // "YYYY-MM-DD"
+  ends_on: string | null;
   description: string | null;
   registration_url: string | null;
   venue_name: string | null;
