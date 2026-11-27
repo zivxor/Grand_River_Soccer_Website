@@ -12,42 +12,47 @@ INSERT INTO divisions (id, name, slug, description, sort_order) VALUES
   (2, 'Men''s',   'mens',   'Indoor 5v5 and 7v7 leagues from recreational to Premier.', 2),
   (3, 'Co-Ed',    'coed',   'Mixed indoor leagues, 5v5 and 7v7, most nights of the week.', 3);
 
-INSERT INTO leagues (id, season_id, division_id, name, slug, format, day_of_week, tier) VALUES
+INSERT INTO leagues (id, division_id, name, slug, format, day_of_week, tier) VALUES
   -- Women's
-  (1,  1, 1, 'Women''s 5v5',             'womens-5v5',              '5v5', NULL,        NULL),
-  (2,  1, 1, 'Women''s 7v7',             'womens-7v7',              '7v7', NULL,        NULL),
+  (1,  1, 'Women''s 5v5',             'womens-5v5',              '5v5', NULL,        NULL),
+  (2,  1, 'Women''s 7v7',             'womens-7v7',              '7v7', NULL,        NULL),
   -- Men's
-  (3,  1, 2, '5v5 Sunday – Division A',  'sunday-5v5-division-a',   '5v5', 'Sunday',    'Division A'),
-  (4,  1, 2, '5v5 Sunday – Division B',  'sunday-5v5-division-b',   '5v5', 'Sunday',    'Division B'),
-  (5,  1, 2, 'Monday 7v7 2nd Division',  'monday-7v7-2nd-division', '7v7', 'Monday',    '2nd Division'),
-  (6,  1, 2, 'Tuesday 7v7 Premier',      'tuesday-7v7-premier',     '7v7', 'Tuesday',   'Premier'),
-  (7,  1, 2, 'Wednesday 7v7 1st Division','wednesday-7v7-1st-division','7v7','Wednesday','1st Division'),
-  (8,  1, 2, 'Thursday 7v7 3rd Division','thursday-7v7-3rd-division','7v7', 'Thursday',  '3rd Division'),
+  (3,  2, '5v5 Sunday – Division A',  'sunday-5v5-division-a',   '5v5', 'Sunday',    'Division A'),
+  (4,  2, '5v5 Sunday – Division B',  'sunday-5v5-division-b',   '5v5', 'Sunday',    'Division B'),
+  (5,  2, 'Monday 7v7 2nd Division',  'monday-7v7-2nd-division', '7v7', 'Monday',    '2nd Division'),
+  (6,  2, 'Tuesday 7v7 Premier',      'tuesday-7v7-premier',     '7v7', 'Tuesday',   'Premier'),
+  (7,  2, 'Wednesday 7v7 1st Division','wednesday-7v7-1st-division','7v7','Wednesday','1st Division'),
+  (8,  2, 'Thursday 7v7 3rd Division','thursday-7v7-3rd-division','7v7', 'Thursday',  '3rd Division'),
   -- Co-Ed
-  (9,  1, 3, 'Sunday 5v5 Co-Ed',         'sunday-5v5',              '5v5', 'Sunday',    NULL),
-  (10, 1, 3, 'Monday 5v5 Co-Ed',         'monday-5v5',              '5v5', 'Monday',    NULL),
-  (11, 1, 3, 'Tuesday 7v7 Co-Ed',        'tuesday-7v7',             '7v7', 'Tuesday',   NULL),
-  (12, 1, 3, 'Wednesday 7v7 Co-Ed',      'wednesday-7v7',           '7v7', 'Wednesday', NULL);
+  (9,  3, 'Sunday 5v5 Co-Ed',         'sunday-5v5',              '5v5', 'Sunday',    NULL),
+  (10, 3, 'Monday 5v5 Co-Ed',         'monday-5v5',              '5v5', 'Monday',    NULL),
+  (11, 3, 'Tuesday 7v7 Co-Ed',        'tuesday-7v7',             '7v7', 'Tuesday',   NULL),
+  (12, 3, 'Wednesday 7v7 Co-Ed',      'wednesday-7v7',           '7v7', 'Wednesday', NULL);
+
+-- Every league runs in Winter 2027 (ids match the league ids to keep it simple)
+INSERT INTO league_seasons (id, league_id, season_id) VALUES
+  (1, 1, 1), (2, 2, 1), (3, 3, 1), (4, 4, 1), (5, 5, 1), (6, 6, 1),
+  (7, 7, 1), (8, 8, 1), (9, 9, 1), (10, 10, 1), (11, 11, 1), (12, 12, 1);
 
 -- SAMPLE teams + games in Men's Tuesday 7v7 Premier so standings & schedule have something to show.
 -- Dates are relative to "now" so the demo always has past results and upcoming games.
-INSERT INTO teams (id, league_id, name) VALUES
+INSERT INTO teams (id, league_season_id, name) VALUES
   (1, 6, 'Sample FC'),
   (2, 6, 'Example United'),
   (3, 6, 'Demo Rovers'),
   (4, 6, 'Test City');
 
-INSERT INTO games (league_id, home_team_id, away_team_id, starts_at, home_score, away_score, status) VALUES
-  (6, 1, 2, DATE_SUB(CURDATE(), INTERVAL 14 DAY) + INTERVAL 20 HOUR, 3, 1, 'final'),
-  (6, 3, 4, DATE_SUB(CURDATE(), INTERVAL 14 DAY) + INTERVAL 21 HOUR, 2, 2, 'final'),
-  (6, 1, 3, DATE_SUB(CURDATE(), INTERVAL 7 DAY)  + INTERVAL 20 HOUR, 0, 1, 'final'),
-  (6, 2, 4, DATE_SUB(CURDATE(), INTERVAL 7 DAY)  + INTERVAL 21 HOUR, 4, 2, 'final'),
+INSERT INTO games (home_team_id, away_team_id, starts_at, home_score, away_score, status) VALUES
+  (1, 2, DATE_SUB(CURDATE(), INTERVAL 14 DAY) + INTERVAL 20 HOUR, 3, 1, 'final'),
+  (3, 4, DATE_SUB(CURDATE(), INTERVAL 14 DAY) + INTERVAL 21 HOUR, 2, 2, 'final'),
+  (1, 3, DATE_SUB(CURDATE(), INTERVAL 7 DAY)  + INTERVAL 20 HOUR, 0, 1, 'final'),
+  (2, 4, DATE_SUB(CURDATE(), INTERVAL 7 DAY)  + INTERVAL 21 HOUR, 4, 2, 'final'),
   -- played but no score yet → shows up on "Submit Your Score"
-  (6, 1, 4, DATE_SUB(CURDATE(), INTERVAL 1 DAY)  + INTERVAL 20 HOUR, NULL, NULL, 'scheduled'),
-  (6, 2, 3, DATE_SUB(CURDATE(), INTERVAL 1 DAY)  + INTERVAL 21 HOUR, NULL, NULL, 'scheduled'),
+  (1, 4, DATE_SUB(CURDATE(), INTERVAL 1 DAY)  + INTERVAL 20 HOUR, NULL, NULL, 'scheduled'),
+  (2, 3, DATE_SUB(CURDATE(), INTERVAL 1 DAY)  + INTERVAL 21 HOUR, NULL, NULL, 'scheduled'),
   -- upcoming
-  (6, 4, 3, DATE_ADD(CURDATE(), INTERVAL 6 DAY)  + INTERVAL 20 HOUR, NULL, NULL, 'scheduled'),
-  (6, 2, 1, DATE_ADD(CURDATE(), INTERVAL 6 DAY)  + INTERVAL 21 HOUR, NULL, NULL, 'scheduled');
+  (4, 3, DATE_ADD(CURDATE(), INTERVAL 6 DAY)  + INTERVAL 20 HOUR, NULL, NULL, 'scheduled'),
+  (2, 1, DATE_ADD(CURDATE(), INTERVAL 6 DAY)  + INTERVAL 21 HOUR, NULL, NULL, 'scheduled');
 
 -- PLACEHOLDER page text — paste the league's real wording in here.
 INSERT INTO pages (slug, title, category, sort_order, body) VALUES

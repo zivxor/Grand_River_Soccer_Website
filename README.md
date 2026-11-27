@@ -44,6 +44,20 @@ Score flow: captain submits on `/submit-score` → row in `score_submissions` (p
 an admin approves it → the score is copied to `games` and the game is marked `final` →
 standings update.
 
+## Database design
+
+The schema is in BCNF: every fact is stored in exactly one place.
+
+- `leagues` is the league itself (division, format, night, tier). `league_seasons`
+  is that league running in one season (venue, fee, max teams). Teams and
+  registrations belong to a league season.
+- A game's league comes from its teams. It isn't stored on `games`, and triggers make
+  sure both teams are in the same league season.
+- Captains are `team_players` rows with `role = 'captain'`. Their contact details are on `players`.
+- A `discipline_records` row is against a player or a team, never both.
+- Form tables (`registrations`, `score_submissions`, `contact_messages`) keep names and
+  emails exactly as typed. They record what was sent, not who the person is.
+
 ## Editing page text
 
 Text pages (mission, rules, policies, FAQ, waiver) are rows in the `pages` table. Format:

@@ -9,7 +9,7 @@ USE grand_river_soccer;
 DROP VIEW IF EXISTS standings;
 DROP VIEW IF EXISTS team_game_results;
 DROP TABLE IF EXISTS contact_messages, discipline_records, score_submissions, games,
-  registrations, team_players, players, teams, leagues, tournaments, venues,
+  registrations, team_players, players, teams, league_seasons, leagues, tournaments, venues,
   divisions, seasons, staff, pages, admins;
 
 -- ---------------------------------------------------------------------------
@@ -41,41 +41,51 @@ CREATE TABLE venues (
   map_url VARCHAR(500) NULL
 ) ENGINE=InnoDB;
 
--- A league = one division + format + night + tier within a season
--- e.g. Men's / 7v7 / Tuesday / Premier Division / Winter 2027
+-- A league = one division + format + night + tier. It is the same league every
+-- season, e.g. Men's / 7v7 / Tuesday / Premier Division.
 CREATE TABLE leagues (
   id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  season_id   INT UNSIGNED NOT NULL,
   division_id INT UNSIGNED NOT NULL,
-  venue_id    INT UNSIGNED NULL,
   name        VARCHAR(150) NOT NULL,
   slug        VARCHAR(150) NOT NULL,
   format      ENUM('5v5','7v7','11v11') NOT NULL,
   day_of_week ENUM('Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday') NULL,
   tier        VARCHAR(50) NULL,                     -- Premier, 1st Division, Division A...
-  fee_cents   INT UNSIGNED NULL,                    -- team fee in cents
-  max_teams   INT UNSIGNED NULL,
-  is_active   BOOLEAN NOT NULL DEFAULT TRUE,
-  UNIQUE KEY uq_league_season_slug (season_id, division_id, slug),
-  FOREIGN KEY (season_id)   REFERENCES seasons(id),
-  FOREIGN KEY (division_id) REFERENCES divisions(id),
-  FOREIGN KEY (venue_id)    REFERENCES venues(id) ON DELETE SET NULL
+  is_active   BOOLEAN NOT NULL DEFAULT TRUE,        -- FALSE = league retired
+  UNIQUE KEY uq_league_division_slug (division_id, slug),
+  UNIQUE KEY uq_league_division_name (division_id, name),
+  FOREIGN KEY (division_id) REFERENCES divisions(id)
+) ENGINE=InnoDB;
+
+-- One league running in one season (e.g. Tuesday 7v7 Premier, Winter 2027).
+-- Anything that can change from season to season lives here, not on leagues.
+-- Teams, registrations and (through teams) games belong to a league season.
+CREATE TABLE league_seasons (
+  id        INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  league_id INT UNSIGNED NOT NULL,
+  season_id INT UNSIGNED NOT NULL,
+  venue_id  INT UNSIGNED NULL,
+  fee_cents INT UNSIGNED NULL,                      -- team fee in cents
+  max_teams INT UNSIGNED NULL,
+  UNIQUE KEY uq_league_season (league_id, season_id),
+  FOREIGN KEY (league_id) REFERENCES leagues(id) ON DELETE CASCADE,
+  FOREIGN KEY (season_id) REFERENCES seasons(id),
+  FOREIGN KEY (venue_id)  REFERENCES venues(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------------
 -- Teams & players
 -- ---------------------------------------------------------------------------
 
+-- A team plays in one league season. Its captain(s) are the team_players rows
+-- with role = 'captain'; their contact details live on players.
 CREATE TABLE teams (
-  id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  league_id     INT UNSIGNED NOT NULL,
-  name          VARCHAR(100) NOT NULL,
-  captain_name  VARCHAR(100) NULL,
-  captain_email VARCHAR(255) NULL,
-  captain_phone VARCHAR(30) NULL,
-  created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uq_team_league_name (league_id, name),
-  FOREIGN KEY (league_id) REFERENCES leagues(id) ON DELETE CASCADE
+  id               INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  league_season_id INT UNSIGNED NOT NULL,
+  name             VARCHAR(100) NOT NULL,
+  created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_team_league_season_name (league_season_id, name),
+  FOREIGN KEY (league_season_id) REFERENCES league_seasons(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE players (
@@ -100,9 +110,10 @@ CREATE TABLE team_players (
 -- Games, scores, discipline
 -- ---------------------------------------------------------------------------
 
+-- A game's league season comes from its teams (both teams must be in the same
+-- one); it is not stored here, so it can never disagree with them.
 CREATE TABLE games (
   id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  league_id    INT UNSIGNED NOT NULL,
   home_team_id INT UNSIGNED NOT NULL,
   away_team_id INT UNSIGNED NOT NULL,
   venue_id     INT UNSIGNED NULL,
@@ -110,12 +121,35 @@ CREATE TABLE games (
   home_score   TINYINT UNSIGNED NULL,
   away_score   TINYINT UNSIGNED NULL,
   status       ENUM('scheduled','final','cancelled') NOT NULL DEFAULT 'scheduled',
-  INDEX idx_games_league_time (league_id, starts_at),
-  FOREIGN KEY (league_id)    REFERENCES leagues(id) ON DELETE CASCADE,
-  FOREIGN KEY (home_team_id) REFERENCES teams(id),
-  FOREIGN KEY (away_team_id) REFERENCES teams(id),
+  INDEX idx_games_time (starts_at),
+  FOREIGN KEY (home_team_id) REFERENCES teams(id) ON DELETE CASCADE,
+  FOREIGN KEY (away_team_id) REFERENCES teams(id) ON DELETE CASCADE,
   FOREIGN KEY (venue_id)     REFERENCES venues(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
+
+-- Both teams must be different and in the same league season. These are
+-- triggers, not CHECKs, because MySQL doesn't allow a CHECK on a column whose
+-- foreign key has ON DELETE CASCADE.
+DELIMITER //
+CREATE TRIGGER games_teams_bi BEFORE INSERT ON games FOR EACH ROW
+BEGIN
+  IF NEW.home_team_id = NEW.away_team_id
+     OR (SELECT league_season_id FROM teams WHERE id = NEW.home_team_id)
+        <> (SELECT league_season_id FROM teams WHERE id = NEW.away_team_id) THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'A game needs two different teams from the same league season';
+  END IF;
+END//
+CREATE TRIGGER games_teams_bu BEFORE UPDATE ON games FOR EACH ROW
+BEGIN
+  IF NEW.home_team_id = NEW.away_team_id
+     OR (SELECT league_season_id FROM teams WHERE id = NEW.home_team_id)
+        <> (SELECT league_season_id FROM teams WHERE id = NEW.away_team_id) THEN
+    SIGNAL SQLSTATE '45000'
+      SET MESSAGE_TEXT = 'A game needs two different teams from the same league season';
+  END IF;
+END//
+DELIMITER ;
 
 -- Scores sent in by teams. An admin approves them, which copies the score
 -- onto the game and marks it final. Only final games count in standings.
@@ -133,6 +167,10 @@ CREATE TABLE score_submissions (
   FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+-- A record is against a player OR a whole team, never both: a player's team
+-- for a game already follows from team_players and the game's two teams.
+-- (MySQL won't allow ON DELETE SET NULL on columns used in a CHECK, so players
+-- and teams with discipline history can't be deleted.)
 CREATE TABLE discipline_records (
   id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   player_id       INT UNSIGNED NULL,
@@ -142,8 +180,9 @@ CREATE TABLE discipline_records (
   games_suspended TINYINT UNSIGNED NOT NULL DEFAULT 0,
   notes           TEXT NULL,
   created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (player_id) REFERENCES players(id) ON DELETE SET NULL,
-  FOREIGN KEY (team_id)   REFERENCES teams(id)   ON DELETE SET NULL,
+  CHECK ((player_id IS NULL) <> (team_id IS NULL)),
+  FOREIGN KEY (player_id) REFERENCES players(id),
+  FOREIGN KEY (team_id)   REFERENCES teams(id),
   FOREIGN KEY (game_id)   REFERENCES games(id)   ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
@@ -151,9 +190,12 @@ CREATE TABLE discipline_records (
 -- Registration
 -- ---------------------------------------------------------------------------
 
+-- Form submissions (registrations, score submissions, contact messages) keep
+-- the name/email exactly as typed on that form. They record what was sent,
+-- not who the person is, so they don't depend on the players table.
 CREATE TABLE registrations (
   id                 INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  league_id          INT UNSIGNED NOT NULL,
+  league_season_id   INT UNSIGNED NOT NULL,
   type               ENUM('team','individual') NOT NULL,
   team_name          VARCHAR(100) NULL,
   contact_name       VARCHAR(100) NOT NULL,
@@ -163,7 +205,7 @@ CREATE TABLE registrations (
   waiver_accepted_at TIMESTAMP NULL,
   status             ENUM('pending','paid','confirmed','waitlist','cancelled') NOT NULL DEFAULT 'pending',
   created_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  FOREIGN KEY (league_id) REFERENCES leagues(id)
+  FOREIGN KEY (league_season_id) REFERENCES league_seasons(id)
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------------
@@ -228,15 +270,15 @@ CREATE TABLE admins (
 -- ---------------------------------------------------------------------------
 
 CREATE VIEW team_game_results AS
-  SELECT league_id, home_team_id AS team_id, home_score AS gf, away_score AS ga
+  SELECT home_team_id AS team_id, home_score AS gf, away_score AS ga
   FROM games WHERE status = 'final'
   UNION ALL
-  SELECT league_id, away_team_id AS team_id, away_score AS gf, home_score AS ga
+  SELECT away_team_id AS team_id, away_score AS gf, home_score AS ga
   FROM games WHERE status = 'final';
 
 CREATE VIEW standings AS
   SELECT
-    t.league_id,
+    t.league_season_id,
     t.id   AS team_id,
     t.name AS team_name,
     COUNT(r.team_id)                                   AS gp,
@@ -249,5 +291,5 @@ CREATE VIEW standings AS
     COALESCE(SUM(3 * (r.gf > r.ga) + (r.gf = r.ga)), 0) AS pts
   FROM teams t
   LEFT JOIN team_game_results r
-    ON r.team_id = t.id AND r.league_id = t.league_id
-  GROUP BY t.league_id, t.id, t.name;
+    ON r.team_id = t.id
+  GROUP BY t.league_season_id, t.id, t.name;

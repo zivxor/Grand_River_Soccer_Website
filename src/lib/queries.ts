@@ -28,13 +28,18 @@ export async function getDivision(slug: string) {
 
 // ---------- Leagues ----------
 
+// `id` is the league_seasons id (this league in the current season): standings,
+// games and registrations all hang off it. `league_id` is the league itself.
 const LEAGUE_SELECT = `
-  SELECT l.*, d.slug AS division_slug, d.name AS division_name,
+  SELECT ls.id, ls.league_id, ls.season_id, ls.fee_cents, ls.max_teams,
+         l.division_id, l.name, l.slug, l.format, l.day_of_week, l.tier,
+         d.slug AS division_slug, d.name AS division_name,
          s.name AS season_name, v.name AS venue_name
-  FROM leagues l
+  FROM league_seasons ls
+  JOIN leagues l   ON l.id = ls.league_id
   JOIN divisions d ON d.id = l.division_id
-  JOIN seasons s   ON s.id = l.season_id AND s.is_current = 1
-  LEFT JOIN venues v ON v.id = l.venue_id
+  JOIN seasons s   ON s.id = ls.season_id AND s.is_current = 1
+  LEFT JOIN venues v ON v.id = ls.venue_id
   WHERE l.is_active = 1`;
 
 const LEAGUE_ORDER = `
@@ -60,12 +65,12 @@ export async function getLeague(divisionSlug: string, leagueSlug: string) {
 
 // ---------- Standings & games ----------
 
-export function getStandings(leagueId: number) {
+export function getStandings(leagueSeasonId: number) {
   return query<StandingRow>(
     `SELECT team_id, team_name, gp, w, d, l, gf, ga, gd, pts
-     FROM standings WHERE league_id = ?
+     FROM standings WHERE league_season_id = ?
      ORDER BY pts DESC, gd DESC, gf DESC, team_name`,
-    [leagueId],
+    [leagueSeasonId],
   );
 }
 
@@ -76,12 +81,15 @@ const GAME_SELECT = `
   FROM games g
   JOIN teams ht    ON ht.id = g.home_team_id
   JOIN teams awt   ON awt.id = g.away_team_id
-  JOIN leagues l   ON l.id = g.league_id
+  JOIN league_seasons ls ON ls.id = ht.league_season_id
+  JOIN leagues l   ON l.id = ls.league_id
   JOIN divisions d ON d.id = l.division_id
   LEFT JOIN venues v ON v.id = g.venue_id`;
 
-export function getLeagueGames(leagueId: number) {
-  return query<Game>(`${GAME_SELECT} WHERE g.league_id = ? ORDER BY g.starts_at`, [leagueId]);
+export function getLeagueGames(leagueSeasonId: number) {
+  return query<Game>(`${GAME_SELECT} WHERE ht.league_season_id = ? ORDER BY g.starts_at`, [
+    leagueSeasonId,
+  ]);
 }
 
 /** Games in the next `days` days, across all leagues. */

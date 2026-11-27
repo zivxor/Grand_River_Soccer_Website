@@ -17,7 +17,8 @@ export type Division = {
 };
 
 export type League = {
-  id: number;
+  id: number; // league_seasons.id
+  league_id: number;
   season_id: number;
   division_id: number;
   name: string;
